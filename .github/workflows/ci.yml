@@ -1,11 +1,11 @@
 name: Cohorta checks
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: cohorta-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 on:
   push:
@@ -14,21 +14,54 @@ on:
     branches: [main]
 
 jobs:
-  web:
-    name: Web app build
+  lockfile:
+    name: Prepare reproducible npm dependencies
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Generate lockfile
+        run: npm install --package-lock-only --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cohorta-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+      - name: Commit lockfile on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
+          git add package-lock.json
+          if git diff --cached --quiet -- package-lock.json; then
+            echo "package-lock.json is already current"
+            exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+users.noreply.github.com"
+          git commit -m "Add deterministic npm lockfile"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+  web:
+    name: Web app build
+    needs: [lockfile]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cohorta-package-lock
+          path: .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run lint
       - run: npm run build
         env:
@@ -37,6 +70,8 @@ jobs:
   contract:
     name: Soroban escrow tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: contracts
@@ -59,45 +94,17 @@ jobs:
           name: cohorta-escrow-wasm
           path: contracts/target/wasm/cohorta_escrow.wasm
           if-no-files-found: error
-
       - name: Commit deployable WASM, hash and local image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p ../public/wasm
           cp target/wasm/cohorta_escrow.wasm ../public/wasm/cohorta_escrow.wasm
           HASH=$(sha256sum target/wasm/cohorta_escrow.wasm | cut -d ' ' -f 1)
-          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\n' "$HASH" > ../lib/escrow-wasm-hash.ts
+          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\\n' "$HASH" > ../lib/escrow-wasm-hash.ts
           cd ..
           git fetch origin main
           git reset --mixed origin/main
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+users.noreply.github.com"
           git add public/wasm/cohorta_escrow.wasm lib/escrow-wasm-hash.ts public/cohorta-hero.jpg
           git diff --cached --quiet || (git commit -m "Build Soroban escrow WASM artifact" && git push)
-
-  lockfile:
-    name: Generate and commit npm lockfile
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [web, contract]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Generate deterministic lockfile
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Commit lockfile if it changed
-        run: |
-          git add package-lock.json
-          if git diff --cached --quiet -- package-lock.json; then
-            echo "package-lock.json is already current"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+users.noreply.github.com"
-          git commit -m "Add deterministic npm lockfile"
-          git pull --rebase origin main
-          git push origin HEAD:main
