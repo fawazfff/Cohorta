@@ -285,6 +285,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
 
   async function copyInvite() {
     if (!item) return;
+    if (item.visibility === "invite_only") { setMessage("This is a private group. Create personal links in the invitation section below."); return; }
     const url = window.location.origin + "/join/" + item.invite_code;
     try { await navigator.clipboard.writeText(url); setMessage("Invitation link copied."); }
     catch { setMessage(url); }
@@ -326,7 +327,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {myMember!.completion_status==="submitted"&&<p className="muted-note">Evidence submitted. It will be reviewed after the deadline.</p>}
           {myMember!.completion_status==="approved"&&<p className="success-note">Your completion was approved.</p>}
           {myMember!.completion_status==="rejected"&&<p className="muted-note">Your completion was not approved.</p>}
-          <button className="secondary-wide" onClick={copyInvite}>Copy invite link ↗</button>
+          {item.visibility === "link" && <button className="secondary-wide" onClick={copyInvite}>Copy invite link ↗</button>}
           </>}
           {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow ↗"}</button>}
           {pendingContract&&!item.contract_id&&<button className="secondary-wide" disabled={busy==="verify-contract"} onClick={retryContractRegistration}>{busy==="verify-contract"?"Verifying…":"Verify existing deployment"}</button>}
@@ -339,6 +340,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <div className="safety-note"><span>⌑</span><p>Every participant connects their own wallet. Never share a secret key. All transactions are on Stellar Testnet and have no real-world value.</p></div>
         </aside>
       </div>
+      {isCreator && item.visibility === "invite_only" && !settled && <InviteManager commitmentId={id} />}
       <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt ↗</a>}</div>)}</section>
       {payouts.length>0&&<section className="payout-summary"><span className="micro-label">YOUR SETTLEMENT</span><h2>{myPayoutTotal.toFixed(2)} USDC received</h2>{payouts.map((payout,index)=><div className="detail-info-row" key={index}><span>{payout.payout_type==="refund"?"Deposit refunded":payout.payout_type==="deposit_return"?"Deposit returned":"Reward share"}</span><b>{Number(payout.amount).toFixed(2)} USDC</b></div>)}</section>}
       {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence ↗</a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span></div>{reviewOpen&&canReview&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&!(item.verification_method==="organizer"&&!isCreator)&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
