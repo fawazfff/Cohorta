@@ -74,6 +74,13 @@ pub struct EscrowCancelled {
 }
 
 #[contractevent]
+pub struct EscrowEmergencyRefunded {
+    #[topic]
+    pub caller: Address,
+    pub participants: u32,
+}
+
+#[contractevent]
 pub struct EscrowMembersRegistered {
     pub count: u32,
 }
@@ -352,6 +359,37 @@ impl CohortaEscrow {
         Ok(())
     }
 
+    /// Anyone can trigger a full refund if the organiser never settles.
+    /// The seven-day grace period starts after the agreed review period ends.
+    pub fn emergency_refund(env: Env, caller: Address) -> Result<u32, EscrowError> {
+        caller.require_auth();
+        Self::extend_instance_ttl(&env);
+        let mut config = Self::config(&env)?;
+        if config.settled {
+            return Err(EscrowError::AlreadySettled);
+        }
+        let refund_time = config
+            .deadline
+            .saturating_add(config.review_period_secs)
+            .saturating_add(7_u64 * 24 * 60 * 60);
+        if env.ledger().timestamp() < refund_time {
+            return Err(EscrowError::SettlementTooEarly);
+        }
+
+        let participants: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Participants)
+            .unwrap_or(Vec::new(&env));
+        Self::refund_all(&env, &config, &participants);
+        env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+        env.storage().instance().set(&DataKey::Refunded, &true);
+        config.settled = true;
+        env.storage().instance().set(&DataKey::Config, &config);
+        EscrowEmergencyRefunded { caller: caller.clone(), participants: participants.len() }.publish(&env);
+        Ok(participants.len())
+    }
+
     pub fn is_deposited(env: Env, participant: Address) -> bool {
         env.storage().persistent().has(&DataKey::Deposited(participant))
     }
@@ -551,6 +589,32 @@ mod test {
         client.deposit(&bob);
 
         client.cancel(&admin);
+
+        let token = StellarAssetClient::new(&env, &token_address);
+        assert_eq!(token.balance(&alice), 1_000);
+        assert_eq!(token.balance(&bob), 1_000);
+        assert_eq!(client.summary(), (2, 2, true, 10));
+        assert!(matches!(
+            client.try_deposit(&alice),
+            Err(Ok(EscrowError::AlreadySettled))
+        ));
+    }
+
+    #[test]
+    fn emergency_refund_is_permissionless_after_review_and_grace_period() {
+        let (env, _admin, alice, bob, caller, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+
+        env.ledger().set_timestamp(10 + 5 + 7 * 24 * 60 * 60 - 1);
+        assert!(matches!(
+            client.try_emergency_refund(&caller),
+            Err(Ok(EscrowError::SettlementTooEarly))
+        ));
+
+        env.ledger().set_timestamp(10 + 5 + 7 * 24 * 60 * 60);
+        assert_eq!(client.emergency_refund(&caller), 2);
 
         let token = StellarAssetClient::new(&env, &token_address);
         assert_eq!(token.balance(&alice), 1_000);
