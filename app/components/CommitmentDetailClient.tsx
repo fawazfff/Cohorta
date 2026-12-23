@@ -239,20 +239,21 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     event.preventDefault();
     setBusy("evidence"); setError(""); setMessage("");
     try {
+      const isAppeal = myMember?.completion_status === "rejected";
       if (!evidenceFile && !evidenceUrl.trim()) throw new Error("Add a file or an HTTPS evidence link.");
-      let payload: { evidenceUrl?: string; objectKey?: string; note: string } = { evidenceUrl: evidenceUrl.trim(), note: evidenceNote };
+      let payload: { evidenceUrl?: string; objectKey?: string; note: string; appeal?: boolean } = { evidenceUrl: evidenceUrl.trim(), note: evidenceNote, appeal: isAppeal };
       if (evidenceFile) {
         if (evidenceFile.size > 20 * 1024 * 1024) throw new Error("Evidence files must be 20 MB or smaller.");
         const contentType = evidenceFile.type || "application/octet-stream";
         const prepared = await fetch("/api/commitments/" + id + "/evidence/upload", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filename: evidenceFile.name, contentType, size: evidenceFile.size }),
+          body: JSON.stringify({ filename: evidenceFile.name, contentType, size: evidenceFile.size, appeal: isAppeal }),
         });
         const upload = await prepared.json();
         if (!prepared.ok) throw new Error(upload.error || "Could not prepare the upload.");
         const sent = await fetch(upload.uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: evidenceFile });
         if (!sent.ok) throw new Error("The file upload failed. Please try again.");
-        payload = { objectKey: upload.objectKey, note: evidenceNote };
+        payload = { objectKey: upload.objectKey, note: evidenceNote, appeal: isAppeal };
       }
       const response = await fetch("/api/commitments/" + id + "/evidence", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -261,7 +262,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not submit evidence.");
       setEvidenceUrl(""); setEvidenceFile(null); setEvidenceNote("");
-      setMessage("Evidence submitted. Your group can review it after the deadline.");
+      setMessage(isAppeal ? "Appeal submitted. Your group can review the new evidence before settlement." : "Evidence submitted. Your group can review it after the deadline.");
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not submit evidence."); }
     finally { setBusy(""); }
@@ -411,9 +412,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {myMember!.deposit_status==="pending"&&item.contract_id&&!registered&&registeredCount>=item.min_participants&&!isCreator&&!settled&&<p className="muted-note">Waiting for the organiser to register your wallet on the escrow contract.</p>}
           {myMember!.deposit_status==="pending"&&item.contract_id&&!registered&&registeredCount>=item.min_participants&&isCreator&&!settled&&<p className="muted-note">Register joined wallets before members can deposit.</p>}
           {myMember!.deposit_status==="confirmed"&&!settled&&Date.now()<=deadlineTime&&<form className="evidence-form" onSubmit={submitEvidence}><label>Upload evidence file<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf" onChange={e=>setEvidenceFile(e.target.files?.[0]??null)}/></label><p className="muted-note">JPG, PNG, WebP, MP4 or PDF, up to 20 MB.</p><label>Or paste an evidence link<input type="url" value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Short note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="What does this show?"/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Uploading and submitting…":"Submit evidence "}</button></form>}
+          {myMember!.deposit_status==="confirmed"&&myMember!.completion_status==="rejected"&&reviewOpen&&!settled&&<form className="evidence-form" onSubmit={submitEvidence}><p className="muted-note">You can appeal this rejection once before the review window closes. Add new evidence or an updated explanation.</p><label>Upload appeal file<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf" onChange={e=>setEvidenceFile(e.target.files?.[0]??null)}/></label><p className="muted-note">JPG, PNG, WebP, MP4 or PDF, up to 20 MB.</p><label>Or paste an evidence link<input type="url" value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Appeal note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="Explain what should be reconsidered."/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Uploading appeal…":"Submit appeal"}</button></form>}
           {myMember!.completion_status==="submitted"&&<p className="muted-note">Evidence submitted. It will be reviewed after the deadline.</p>}
           {myMember!.completion_status==="approved"&&<p className="success-note">Your completion was approved.</p>}
-          {myMember!.completion_status==="rejected"&&<p className="muted-note">Your completion was not approved.</p>}
+          {myMember!.completion_status==="rejected"&&<p className="muted-note">Your completion was not approved. You may appeal once during the review window.</p>}
           {item.visibility === "link" && <button className="secondary-wide" onClick={copyInvite}>Copy invite link </button>}
           </>}
           {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow "}</button>}
