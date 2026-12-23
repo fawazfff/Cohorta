@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
-import { createEvidenceUploadUrl, safeEvidenceFilename } from "@/lib/evidence-storage";
+import { createEvidenceUploadUrl, ensureEvidenceBucketCors, safeEvidenceFilename } from "@/lib/evidence-storage";
 
 export const runtime = "nodejs";
 
@@ -41,6 +41,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: appeal ? "The appeal window is not open." : "Only deposited members can upload evidence before the deadline." }, { status: 403 });
     }
     const objectKey = "commitments/" + id + "/" + user.id + "/" + randomUUID() + "-" + filename;
+    await ensureEvidenceBucketCors();
     const uploadUrl = await createEvidenceUploadUrl(objectKey, contentType);
     return NextResponse.json({ uploadUrl, objectKey, contentType, expiresIn: 600 });
   } catch (error) {
