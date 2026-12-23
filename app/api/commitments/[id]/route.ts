@@ -10,16 +10,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const user = await getSessionUser(request);
     const rows = await getDb().query(
-      "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.status, c.invite_code, c.creator_id::text, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
+      "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.status, c.invite_code, c.creator_id::text, c.contract_id, c.contract_deploy_tx_hash, c.settlement_tx_hash, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     if (!rows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const members = await getDb().query(
-      "SELECT m.id::text, u.display_name, m.role, m.deposit_status, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
+      "SELECT m.id::text, m.user_id::text, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
       [id],
     );
     const evidence = user ? await getDb().query(
-      "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND (m.user_id = $2::uuid OR EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid)) ORDER BY e.submitted_at DESC",
+      "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid) ORDER BY e.submitted_at DESC",
       [id, user.id],
     ) : [];
     return NextResponse.json({ commitment: rows[0], members, evidence, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
