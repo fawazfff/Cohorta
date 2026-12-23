@@ -1,0 +1,174 @@
+import {
+  Address,
+  Asset,
+  BASE_FEE,
+  Horizon,
+  Networks,
+  Operation,
+  Transaction,
+  TransactionBuilder,
+  rpc,
+} from "@stellar/stellar-sdk";
+import { AssembledTransaction, Client } from "@stellar/stellar-sdk/contract";
+import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
+
+export type WalletSigner = {
+  address: string;
+  signTransaction: (xdr: string, options?: { address?: string; networkPassphrase?: string; submit?: boolean; submitUrl?: string }) => Promise<{ signedTxXdr: string; signerAddress?: string }>;
+};
+
+const RPC_URL = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
+const HORIZON_URL = process.env.NEXT_PUBLIC_STELLAR_HORIZON_URL || "https://horizon-testnet.stellar.org";
+const USDC_ISSUER = process.env.NEXT_PUBLIC_STELLAR_TESTNET_USDC_ISSUER || "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+const NETWORK = Networks.TESTNET;
+
+function transactionHash(sent: { getTransactionResponse?: { txHash?: string }; sendTransactionResponse?: { hash?: string } }) {
+  const hash = sent.getTransactionResponse?.txHash || sent.sendTransactionResponse?.hash;
+  if (!hash) throw new Error("The network did not return a transaction hash.");
+  return hash;
+}
+
+function unwrapContractResult(value: unknown) {
+  if (value && typeof value === "object" && "isErr" in value && typeof value.isErr === "function" && value.isErr()) {
+    const result = value as { unwrapErr?: () => { message?: string } };
+    throw new Error(result.unwrapErr?.().message || "The escrow contract rejected this transaction.");
+  }
+}
+
+export async function ensureUsdcTrustline(address: string, signer: WalletSigner) {
+  const horizon = new Horizon.Server(HORIZON_URL);
+  const account = await horizon.loadAccount(address);
+  const existing = account.balances.find(
+    (balance) => "asset_code" in balance && balance.asset_code === "USDC" && "asset_issuer" in balance && balance.asset_issuer === USDC_ISSUER,
+  );
+  if (existing && "balance" in existing) {
+    return { created: false, balance: Number(existing.balance) };
+  }
+
+  const asset = new Asset("USDC", USDC_ISSUER);
+  const transaction = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(Operation.changeTrust({ asset }))
+    .setTimeout(180)
+    .build();
+
+  const signed = await signer.signTransaction(transaction.toXDR(), {
+    address,
+    networkPassphrase: NETWORK,
+  });
+  const signedTransaction = TransactionBuilder.fromXDR(signed.signedTxXdr, NETWORK) as Transaction;
+  await horizon.submitTransaction(signedTransaction);
+  return { created: true, balance: 0 };
+}
+
+export async function deployCommitmentEscrow(input: {
+  signer: WalletSigner;
+  tokenContract: string;
+  depositAmount: string | number;
+  deadline: string;
+  minParticipants: number;
+  maxParticipants: number;
+}) {
+  if (!COHORTA_ESCROW_WASM_HASH || COHORTA_ESCROW_WASM_HASH === "pending-ci-build") {
+    throw new Error("The verified escrow build is still being prepared. Try again after the next deployment.");
+  }
+  const wasmResponse = await fetch("/wasm/cohorta_escrow.wasm", { cache: "force-cache" });
+  if (!wasmResponse.ok) throw new Error("The verified escrow WASM is not available yet.");
+  const wasm = new Uint8Array(await wasmResponse.arrayBuffer());
+  const digest = await crypto.subtle.digest("SHA-256", wasm);
+  const wasmHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  if (wasmHash !== COHORTA_ESCROW_WASM_HASH) {
+    throw new Error("The downloaded escrow build does not match the verified build hash.");
+  }
+
+  const server = new rpc.Server(RPC_URL);
+  let wasmUploaded = true;
+  try {
+    await server.getContractWasmByHash(wasmHash);
+  } catch {
+    wasmUploaded = false;
+  }
+
+  if (!wasmUploaded) {
+    const upload = await AssembledTransaction.buildWithOp(
+      Operation.uploadContractWasm({ wasm }),
+      {
+        method: "upload_contract_wasm",
+        args: [],
+        parseResultXdr: () => null,
+        address: input.signer.address,
+        rpcUrl: RPC_URL,
+        networkPassphrase: NETWORK,
+        publicKey: input.signer.address,
+        signTransaction: input.signer,
+        timeoutInSeconds: 120,
+      },
+    );
+    await upload.signAndSend();
+  }
+
+  const salt = crypto.getRandomValues(new Uint8Array(32));
+  const deployment = await Client.deploy(
+    {
+      admin: new Address(input.signer.address),
+      token_address: new Address(input.tokenContract),
+      deposit_amount: BigInt(Math.round(Number(input.depositAmount) * 10_000_000)),
+      deadline: BigInt(Math.floor(new Date(input.deadline).getTime() / 1000)),
+      review_period_secs: 86_400n,
+      min_participants: input.minParticipants,
+      max_participants: input.maxParticipants,
+    },
+    {
+      wasmHash,
+      address: input.signer.address,
+      salt,
+      rpcUrl: RPC_URL,
+      networkPassphrase: NETWORK,
+      publicKey: input.signer.address,
+      signTransaction: input.signer,
+      simulate: false,
+      timeoutInSeconds: 120,
+    },
+  );
+  const sent = await deployment.signAndSend();
+  const deployedClient = sent.result as Client;
+  return {
+    contractId: deployedClient.options.contractId,
+    txHash: transactionHash(sent),
+  };
+}
+
+export async function depositIntoEscrow(contractId: string, signer: WalletSigner) {
+  const client = await Client.from({
+    contractId,
+    rpcUrl: RPC_URL,
+    networkPassphrase: NETWORK,
+    publicKey: signer.address,
+    signTransaction: signer,
+  });
+  const transaction = await Client.invoke(client, "deposit", {
+    participant: new Address(signer.address),
+  });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
+
+export async function settleEscrow(contractId: string, signer: WalletSigner, winners: string[]) {
+  const client = await Client.from({
+    contractId,
+    rpcUrl: RPC_URL,
+    networkPassphrase: NETWORK,
+    publicKey: signer.address,
+    signTransaction: signer,
+  });
+  const transaction = await Client.invoke(client, "settle", {
+    admin: new Address(signer.address),
+    successful: winners.map((winner) => new Address(winner)),
+  });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
