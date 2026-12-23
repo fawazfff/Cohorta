@@ -6,7 +6,7 @@ import { hasContractEvent } from "@/lib/stellar-events";
 
 export const runtime = "nodejs";
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
-const USDC_UNITS = 10_000_000n;
+const USDC_UNITS = BigInt(10_000_000);
 
 function toUsdcUnits(value: string): bigint {
   const match = /^(\\d+)(?:\\.(\\d{1,7}))?$/.exec(value.trim());
@@ -98,11 +98,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const depositUnits = toUsdcUnits(String(commitment.deposit_amount));
     const forfeitedUnits = refunded
-      ? 0n
+      ? BigInt(0)
       : BigInt(members.length - winners.length) * depositUnits;
     const winnerCount = BigInt(winners.length);
-    const shareUnits = winnerCount > 0n ? forfeitedUnits / winnerCount : 0n;
-    const remainderUnits = winnerCount > 0n ? forfeitedUnits % winnerCount : 0n;
+    const shareUnits = winnerCount > BigInt(0) ? forfeitedUnits / winnerCount : BigInt(0);
+    const remainderUnits = winnerCount > BigInt(0) ? forfeitedUnits % winnerCount : BigInt(0);
 
     const payoutRows: Array<{ user_id: string; amount: string; payout_type: string }> = [];
     if (refunded) {
@@ -112,9 +112,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     } else {
       for (let index = 0; index < winners.length; index++) {
         const member = winners[index];
-        const rewardUnits = shareUnits + (index === 0 ? remainderUnits : 0n);
+        const rewardUnits = shareUnits + (index === 0 ? remainderUnits : BigInt(0));
         payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(depositUnits), payout_type: "deposit_return" });
-        if (rewardUnits > 0n) {
+        if (rewardUnits > BigInt(0)) {
           payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(rewardUnits), payout_type: "reward_share" });
         }
       }
