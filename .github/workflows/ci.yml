@@ -42,7 +42,7 @@ jobs:
             exit 0
           fi
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Add deterministic npm lockfile"
           git pull --rebase origin main
           git push origin HEAD:main
@@ -62,6 +62,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Report dependency vulnerabilities
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node - <<'NODE'
+          const audit = require("/tmp/npm-audit.json");
+          const advisories = Object.entries(audit.vulnerabilities || {}).map(([name, item]) => ({
+            name,
+            severity: item.severity,
+            range: item.range,
+            fixAvailable: item.fixAvailable,
+            via: item.via.map((entry) => typeof entry === "string" ? entry : entry.title),
+          }));
+          console.log(JSON.stringify({ summary: audit.metadata?.vulnerabilities, advisories }, null, 2));
+          NODE
       - run: npm run lint
       - run: npm run build
         env:
