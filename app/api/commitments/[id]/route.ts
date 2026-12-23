@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       if (!validInvite.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     }
     const members = await getDb().query(
-      "SELECT m.id::text, m.user_id::text, CASE WHEN c.creator_id = $2::uuid THEN u.wallet_address ELSE NULL END AS wallet_address, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id JOIN commitments c ON c.id = m.commitment_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
+      "SELECT m.id::text, m.user_id::text, CASE WHEN c.creator_id = $2::uuid THEN u.wallet_address ELSE NULL END AS wallet_address, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at, EXISTS (SELECT 1 FROM evidence_submissions e JOIN commitment_events ce ON ce.commitment_id = c.id WHERE e.member_id = m.id AND ce.event_type = 'evidence.appealed' AND ce.details->>'submissionId' = e.id::text) AS appeal_used FROM commitment_members m JOIN users u ON u.id = m.user_id JOIN commitments c ON c.id = m.commitment_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     const evidence = user ? await getDb().query(
