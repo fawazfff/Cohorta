@@ -2142,3 +2142,17 @@ button:disabled { cursor: not-allowed; }
 .brand-logo-mark img { display: block; width: 36px; height: 36px; object-fit: contain; }
 .wallet-gate-mark { background: transparent; border-radius: 0; color: inherit; }
 .wallet-gate-mark img { display: block; width: 50px; height: 50px; object-fit: contain; }
+
+
+.invite-manager { margin: 28px 0; padding: 26px; border: 1px solid var(--line, #dedbd1); background: var(--paper, #fffdf6); }
+.invite-manager-heading h2 { margin: 7px 0 5px; font-size: clamp(1.35rem, 3vw, 1.8rem); }
+.invite-manager-heading p, .invite-row small { color: var(--muted, #77746c); }
+.invite-create-form { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; margin: 20px 0; }
+.invite-create-form label { display: grid; gap: 7px; font-size: .9rem; font-weight: 600; }
+.invite-create-form input { width: 100%; min-width: 0; padding: 13px 14px; border: 1px solid var(--line, #dedbd1); background: white; color: inherit; font: inherit; }
+.invite-create-form button { min-width: 210px; }
+.invite-list { display: grid; gap: 9px; }
+.invite-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid var(--line, #dedbd1); }
+.invite-row > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.invite-row button { min-width: 125px; }
+@media (max-width: 620px) { .invite-manager { padding: 18px; } .invite-create-form { grid-template-columns: 1fr; } .invite-create-form button { width: 100%; min-width: 0; } .invite-row { align-items: flex-start; flex-direction: column; } .invite-row button { width: 100%; } }
