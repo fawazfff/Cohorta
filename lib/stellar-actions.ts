@@ -179,18 +179,27 @@ export async function registerMembersEscrow(contractId: string, signer: WalletSi
   return transactionHash(sent);
 }
 
-export async function settleEscrow(contractId: string, signer: WalletSigner, winners: string[]) {
-  const client = await Client.from({
-    contractId,
-    rpcUrl: RPC_URL,
-    networkPassphrase: NETWORK,
-    publicKey: signer.address,
-    signTransaction: signer,
+export async function submitCompletion(contractId: string, signer: WalletSigner, round: number) {
+  const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
+  const transaction = await Client.invoke(client, "submit_completion", { participant: new Address(signer.address), round });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
+
+export async function voteOnCompletion(contractId: string, signer: WalletSigner, participant: string, approved: boolean) {
+  const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
+  const transaction = await Client.invoke(client, "vote_completion", {
+    reviewer: new Address(signer.address), participant: new Address(participant), approved,
   });
-  const transaction = await Client.invoke(client, "settle", {
-    admin: new Address(signer.address),
-    successful: winners.map((winner) => new Address(winner)),
-  });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
+
+export async function settleEscrow(contractId: string, signer: WalletSigner) {
+  const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
+  const transaction = await Client.invoke(client, "settle", {});
   const sent = await transaction.signAndSend();
   unwrapContractResult(sent.result);
   return transactionHash(sent);
