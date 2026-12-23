@@ -39,6 +39,8 @@ enum DataKey {
     Config,
     Participants,
     Deposited(Address),
+    Winners,
+    Refunded,
 }
 
 #[contractevent]
@@ -102,6 +104,8 @@ impl CohortaEscrow {
         env.storage()
             .instance()
             .set(&DataKey::Participants, &Vec::<Address>::new(&env));
+        env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+        env.storage().instance().set(&DataKey::Refunded, &false);
         env.storage().instance().extend_ttl(100, 5_000_000);
     }
 
@@ -182,6 +186,8 @@ impl CohortaEscrow {
 
         if participants.len() < config.min_participants || successful.is_empty() {
             Self::refund_all(&env, &config, &participants);
+            env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+            env.storage().instance().set(&DataKey::Refunded, &true);
             config.settled = true;
             env.storage().instance().set(&DataKey::Config, &config);
             EscrowRefunded { participants: participants.len() }.publish(&env);
@@ -215,6 +221,8 @@ impl CohortaEscrow {
             token_client.transfer(&escrow_address, &winner, &payout);
         }
 
+        env.storage().instance().set(&DataKey::Winners, &successful);
+        env.storage().instance().set(&DataKey::Refunded, &false);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
         EscrowSettled { winners: successful.len() }.publish(&env);
@@ -242,6 +250,8 @@ impl CohortaEscrow {
             .get(&DataKey::Participants)
             .unwrap_or(Vec::new(&env));
         Self::refund_all(&env, &config, &participants);
+        env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+        env.storage().instance().set(&DataKey::Refunded, &true);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
         EscrowCancelled { participants: participants.len() }.publish(&env);
@@ -266,6 +276,20 @@ impl CohortaEscrow {
             config.max_participants,
             config.settled,
         )
+    }
+
+    pub fn settlement_summary(env: Env) -> (bool, Vec<Address>) {
+        let refunded = env
+            .storage()
+            .instance()
+            .get(&DataKey::Refunded)
+            .unwrap_or(false);
+        let winners = env
+            .storage()
+            .instance()
+            .get(&DataKey::Winners)
+            .unwrap_or(Vec::new(&env));
+        (refunded, winners)
     }
 
     pub fn summary(env: Env) -> (u32, u32, bool, u64) {
