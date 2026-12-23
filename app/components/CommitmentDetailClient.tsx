@@ -58,7 +58,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     }
   }
 
-  function clearPending(kind: "contract" | "deposit" | "settlement" | "cancel") {
+  function clearPending(kind: "contract" | "deposit" | "settlement" | "cancel" | "emergencyRefund") {
     try {
       const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
       delete saved[kind];
