@@ -42,7 +42,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     const commitment = rows[0];
     if (!commitment) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
-    if (commitment.creator_id !== user.id) return NextResponse.json({ error: "Only the organiser can confirm settlement." }, { status: 403 });
     if (!commitment.contract_id) return NextResponse.json({ error: "Escrow has not been deployed." }, { status: 409 });
     if (commitment.settlement_tx_hash) {
       if (String(commitment.settlement_tx_hash).toLowerCase() === txHash) return NextResponse.json({ ok: true, alreadyConfirmed: true });
@@ -82,12 +81,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const unresolvedEvidence = Number(unresolvedRows[0]?.count ?? 0);
     const refunded = state[0] === true;
     const cancelled = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_cancelled", [user.wallet_address]);
-    const expectedRefund = cancelled || members.length < Number(commitment.min_participants) || winners.length === 0 || unresolvedEvidence > 0;
+    const emergencyRefunded = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_emergency_refunded", [user.wallet_address]);
+    if (commitment.creator_id !== user.id && !emergencyRefunded) {
+      return NextResponse.json({ error: "Only the organiser can confirm this settlement." }, { status: 403 });
+    }
+    if (emergencyRefunded) {
+      const actorRows = await sql.query(
+        "SELECT id FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid AND deposit_status = 'confirmed' LIMIT 1",
+        [id, user.id],
+      );
+      if (!actorRows.length) return NextResponse.json({ error: "Only a deposited group member can confirm the emergency refund." }, { status: 403 });
+    }
+    const expectedRefund = cancelled || emergencyRefunded || members.length < Number(commitment.min_participants) || winners.length === 0 || unresolvedEvidence > 0;
     if (refunded !== expectedRefund) {
       return NextResponse.json({ error: "The on-chain refund result does not match the final group review state." }, { status: 409 });
     }
 
-    const expectedEvent = refunded ? (cancelled ? "escrow_cancelled" : "escrow_refunded") : "escrow_settled";
+    const expectedEvent = refunded
+      ? cancelled ? "escrow_cancelled" : emergencyRefunded ? "escrow_emergency_refunded" : "escrow_refunded"
+      : "escrow_settled";
     if (!hasContractEvent(transaction, commitment.contract_id, expectedEvent, [user.wallet_address])) {
       return NextResponse.json({ error: "This transaction does not contain the expected settlement event from this escrow and organiser." }, { status: 400 });
     }
@@ -135,14 +147,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         refunded,
         JSON.stringify(winners.map(member => member.user_id)),
         user.id,
-        cancelled ? "commitment.cancelled" : refunded ? "settlement.refunded" : "settlement.completed",
+        cancelled ? "commitment.cancelled" : emergencyRefunded ? "settlement.emergency_refunded" : refunded ? "settlement.refunded" : "settlement.completed",
         JSON.stringify({ participantCount: members.length, winnerCount: winners.length, unresolvedEvidence }),
       ],
     );
     if (!committed[0]?.updated) {
       return NextResponse.json({ error: "This commitment was settled in another request. Refresh the page." }, { status: 409 });
     }
-    return NextResponse.json({ ok: true, refunded, participantCount: members.length, winnerCount: winners.length, txHash });
+    return NextResponse.json({ ok: true, refunded, emergencyRefunded, participantCount: members.length, winnerCount: winners.length, txHash });
   } catch (error) {
     console.error("settlement confirmation failed", error);
     return NextResponse.json({ error: "Could not confirm this settlement. Refresh and try again." }, { status: 503 });
