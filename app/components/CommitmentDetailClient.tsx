@@ -438,7 +438,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <div><b>1. Do the work</b><span>Complete the agreed goal above by the deadline.</span></div>
           <div><b>2. Submit evidence</b><span>Every deposited member records their completion in this room.</span></div>
           <div><b>3. Vote as a group</b><span>Other deposited members vote on each submission. In a three-person funded group, both other members must vote.</span></div>
-          <div><b>4. Share the outcome</b><span>Approved members get their deposits back and split failed members' deposits equally through the escrow contract.</span></div>
+          <div><b>4. Share the outcome</b><span>Approved members get their deposits back and split failed members&apos; deposits equally through the escrow contract.</span></div>
         </div>
         <div className="agreement-footnote">A submitted result without enough votes is unresolved and triggers a full refund. Members who never submit evidence are treated as unsuccessful. After the review period, any deposited member can trigger distribution.</div>
       </section>
