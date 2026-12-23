@@ -19,6 +19,7 @@ pub enum EscrowError {
     UnknownParticipant = 9,
     DuplicateWinner = 10,
     NotRegistered = 11,
+    MinimumNotMet = 12,
 }
 
 #[contracttype]
@@ -164,6 +165,15 @@ impl CohortaEscrow {
         Ok(added)
     }
 
+    pub fn registered_count(env: Env) -> u32 {
+        let registered: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::RegisteredMembers)
+            .unwrap_or(Vec::new(&env));
+        registered.len()
+    }
+
     pub fn is_registered(env: Env, participant: Address) -> bool {
         let registered: Vec<Address> = env
             .storage()
@@ -191,6 +201,9 @@ impl CohortaEscrow {
             .unwrap_or(Vec::new(&env));
         if !registered.contains(&participant) {
             return Err(EscrowError::NotRegistered);
+        }
+        if registered.len() < config.min_participants {
+            return Err(EscrowError::MinimumNotMet);
         }
 
         let key = DataKey::Deposited(participant.clone());
@@ -450,6 +463,32 @@ mod test {
             &soroban_sdk::vec![&env, alice.clone(), bob.clone(), carol.clone()],
         );
         (env, admin, alice, bob, carol, token_address, contract_id)
+    }
+
+    #[test]
+    fn deposits_open_only_after_minimum_members_are_registered() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        let alice = Address::generate(&env);
+        let bob = Address::generate(&env);
+        let token_address = env.register_stellar_asset_contract_v2(admin.clone()).address();
+        let token = StellarAssetClient::new(&env, &token_address);
+        token.mint(&alice, &1_000);
+        token.mint(&bob, &1_000);
+        let contract_id = env.register(
+            CohortaEscrow,
+            (&admin, &token_address, &100_i128, &10_u64, &10_u64, &3_u32, &5_u32),
+        );
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.register_members(&admin, &soroban_sdk::vec![&env, alice.clone()]);
+        assert_eq!(client.registered_count(), 2);
+        assert!(matches!(client.try_deposit(&alice), Ok(Err(EscrowError::MinimumNotMet))));
+
+        client.register_members(&admin, &soroban_sdk::vec![&env, bob.clone()]);
+        assert_eq!(client.registered_count(), 3);
+        client.deposit(&alice);
+        assert_eq!(token.balance(&alice), 900);
     }
 
     #[test]
