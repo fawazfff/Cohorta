@@ -43,6 +43,45 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [evidenceUrl, setEvidenceUrl] = useState("");
   const [evidenceNote, setEvidenceNote] = useState("");
   const detailUrl = "/api/commitments/" + id + (inviteCode ? "?code=" + encodeURIComponent(inviteCode) : "");
+  const pendingStorageKey = "cohorta:pending:" + id + ":" + (address ?? "wallet");
+
+  function persistPending(kind: "contract" | "deposit" | "settlement", value: unknown) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
+      saved[kind] = value;
+      window.localStorage.setItem(pendingStorageKey, JSON.stringify(saved));
+    } catch {
+      // The in-memory state still allows the current session to continue.
+    }
+  }
+
+  function clearPending(kind: "contract" | "deposit" | "settlement") {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
+      delete saved[kind];
+      if (Object.keys(saved).length) window.localStorage.setItem(pendingStorageKey, JSON.stringify(saved));
+      else window.localStorage.removeItem(pendingStorageKey);
+    } catch {
+      // A storage failure must not block a confirmed on-chain transaction.
+    }
+  }
+
+  useEffect(() => {
+    if (!address) return;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
+      if (saved.contract && typeof saved.contract === "object") {
+        const value = saved.contract as { contractId?: unknown; txHash?: unknown };
+        if (typeof value.contractId === "string" && typeof value.txHash === "string") {
+          setPendingContract({ contractId: value.contractId, txHash: value.txHash });
+        }
+      }
+      if (typeof saved.deposit === "string" && /^[0-9a-f]{64}$/i.test(saved.deposit)) setPendingDepositHash(saved.deposit);
+      if (typeof saved.settlement === "string" && /^[0-9a-f]{64}$/i.test(saved.settlement)) setPendingSettlementHash(saved.settlement);
+    } catch {
+      // Ignore malformed local recovery data and let the normal flow continue.
+    }
+  }, [pendingStorageKey, address]);
 
   const refresh = useCallback(async () => {
     const response = await fetch(detailUrl, { cache: "no-store" });
@@ -115,6 +154,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not register the escrow contract.");
     setPendingContract(null);
+    clearPending("contract");
     setMessage("Escrow deployed and verified on Stellar Testnet.");
     await refresh();
   }
@@ -142,6 +182,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         maxParticipants: item.max_participants,
       });
       setPendingContract(deployed);
+      persistPending("contract", deployed);
       await registerContract(deployed);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Escrow deployment failed.");
@@ -157,6 +198,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Deposit could not be confirmed.");
     setPendingDepositHash(null);
+    clearPending("deposit");
     setMessage("Deposit confirmed on Stellar Testnet.");
     await refresh();
   }
@@ -183,6 +225,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       const txHash = await depositIntoEscrow(item.contract_id, signer);
       setPendingDepositHash(txHash);
+      persistPending("deposit", txHash);
       await confirmDeposit(txHash);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Deposit failed.");
@@ -249,6 +292,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Settlement could not be confirmed.");
     setPendingSettlementHash(null);
+    clearPending("settlement");
     setMessage(data.refunded ? "The pool was refunded according to the group rules." : "The pool was settled. Successful members received their deposits and reward shares.");
     await refresh();
   }
@@ -279,6 +323,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const signer = await getWalletSigner(address);
       const txHash = await settleEscrow(item.contract_id, signer, prepared.winners);
       setPendingSettlementHash(txHash);
+      persistPending("settlement", txHash);
       await confirmSettlement(txHash);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Settlement failed."); setMessage(""); }
     finally { setBusy(""); }
