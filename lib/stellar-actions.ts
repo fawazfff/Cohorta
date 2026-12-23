@@ -84,6 +84,10 @@ export async function deployCommitmentEscrow(input: {
     throw new Error("The downloaded escrow build does not match the verified build hash.");
   }
 
+  const expectedUsdcContract = new Asset("USDC", USDC_ISSUER).contractId(NETWORK);
+  if (input.tokenContract !== expectedUsdcContract) {
+    throw new Error("The configured USDC contract does not match the verified Stellar Testnet USDC asset.");
+  }
   const server = new rpc.Server(RPC_URL);
   let wasmUploaded = true;
   try {
