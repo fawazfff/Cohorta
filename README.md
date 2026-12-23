@@ -15,15 +15,17 @@ https://cohorta-git-main-fawaz-ibrahims-projects.vercel.app
 - HttpOnly session cookies with hashed session tokens stored in Neon.
 - Neon-backed commitment creation, open-group discovery, invitation links, joining and activity history.
 - Commitment detail pages with participant lists and agreed terms.
-- Soroban escrow contract source with tests for successful reward distribution and underfilled-group refunds.
+- Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.
+- Wallet-signed Testnet USDC deposits, transaction receipts, evidence-link submission, peer/organiser review and on-chain settlement/refunds.
+- Database confirmation checks for deployed contract code, commitment configuration, deposit state and final winner list.
 - Testnet network configuration and Testnet USDC contract reference.
 
-## Not enabled yet
+## Current limits
 
-- USDC deposits are disabled until the escrow WASM is deployed and the contract address is verified.
-- Automatic on-chain settlement and refunds are not enabled.
-- Evidence submission requires a confirmed deposit, so it remains closed until escrow is live.
-- The contract has not been externally audited. Its final settlement list is supplied by the agreed off-chain verifier.
+- The app is Testnet-only. Each commitment must have its own escrow contract deployed and verified before members can deposit.
+- Evidence is currently submitted as a URL, not a direct file upload.
+- There is no appeal workflow yet. The agreed organiser or peer-review method determines the final winner list.
+- The contract has not been externally audited. Human completion is verified off-chain; the contract enforces the resulting payout list.
 
 **Do not send real funds or send test USDC to a personal wallet address.** This is a Testnet project. Testnet assets have no real-world value.
 
