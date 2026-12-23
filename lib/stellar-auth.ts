@@ -49,8 +49,8 @@ export function verifyWalletChallenge(address: string, nonce: string, signedXdr:
     if (op.type !== "manageData" || op.name !== CHALLENGE_KEY || bytesToText(op.value) !== nonce) return false;
     const key = Keypair.fromPublicKey(address);
     const decorated = transaction.signatures[0];
-    if (Buffer.from(decorated.hint).toString("hex") !== Buffer.from(key.signatureHint()).toString("hex")) return false;
-    return key.verify(transaction.hash(), decorated.signature);
+    if (Buffer.from(decorated.hint.toBytes()).toString("hex") !== Buffer.from(key.signatureHint()).toString("hex")) return false;
+    return key.verify(transaction.hash(), decorated.signature.toBytes());
   } catch {
     return false;
   }
