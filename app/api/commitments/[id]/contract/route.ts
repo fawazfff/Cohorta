@@ -21,7 +21,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!/^C[A-Z2-7]{55}$/.test(contractId) || !/^[0-9a-f]{64}$/.test(txHash)) {
       return NextResponse.json({ error: "Invalid contract deployment details." }, { status: 400 });
     }
-    if (!COHORTA_ESCROW_WASM_HASH || COHORTA_ESCROW_WASM_HASH === "pending-ci-build") {
+    const expectedWasmHash: string = COHORTA_ESCROW_WASM_HASH;
+    if (!expectedWasmHash || expectedWasmHash === "pending-ci-build") {
       return NextResponse.json({ error: "The verified escrow build is not ready yet." }, { status: 503 });
     }
 
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const wasm = await server.getContractWasmByContractId(contractId);
     const actualHash = createHash("sha256").update(wasm).digest("hex");
-    if (actualHash !== COHORTA_ESCROW_WASM_HASH) {
+    if (actualHash !== expectedWasmHash) {
       return NextResponse.json({ error: "This contract does not match the verified Cohorta escrow build." }, { status: 400 });
     }
 
