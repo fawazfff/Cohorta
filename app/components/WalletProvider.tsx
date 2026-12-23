@@ -21,8 +21,7 @@ async function getKit() {
   ]);
   const { Networks } = await import("@stellar/stellar-sdk");
   if (!kitReady) {
-    StellarWalletsKit.init({ modules: defaultModules() });
-    StellarWalletsKit.setNetwork(Networks.TESTNET);
+    StellarWalletsKit.init({ modules: defaultModules(), network: Networks.TESTNET });
     kitReady = true;
   }
   return { kit: StellarWalletsKit, networkPassphrase: Networks.TESTNET };
