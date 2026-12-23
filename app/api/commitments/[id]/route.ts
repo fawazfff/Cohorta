@@ -26,7 +26,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid) ORDER BY e.submitted_at DESC",
       [id, user.id],
     ) : [];
-    return NextResponse.json({ commitment: rows[0], members, evidence, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
+    const payouts = user ? await getDb().query(
+      "SELECT payout_type, amount::text, status FROM payout_records WHERE commitment_id = $1::uuid AND user_id = $2::uuid ORDER BY created_at ASC",
+      [id, user.id],
+    ) : [];
+    return NextResponse.json({ commitment: rows[0], members, evidence, payouts, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
   } catch (error) {
     console.error("commitment detail failed", error);
     return NextResponse.json({ error: "Could not load this commitment." }, { status: 503 });
