@@ -196,3 +196,19 @@ export async function settleEscrow(contractId: string, signer: WalletSigner, win
   unwrapContractResult(sent.result);
   return transactionHash(sent);
 }
+
+export async function cancelEscrow(contractId: string, signer: WalletSigner) {
+  const client = await Client.from({
+    contractId,
+    rpcUrl: RPC_URL,
+    networkPassphrase: NETWORK,
+    publicKey: signer.address,
+    signTransaction: signer,
+  });
+  const transaction = await Client.invoke(client, "cancel", {
+    admin: new Address(signer.address),
+  });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
