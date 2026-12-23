@@ -543,4 +543,23 @@ mod test {
         assert_eq!(token.balance(&alice), 1_000);
         assert_eq!(client.summary(), (1, 2, true, 10));
     }
+    #[test]
+    fn organiser_cancellation_refunds_all_deposits() {
+        let (env, admin, alice, bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+
+        client.cancel(&admin);
+
+        let token = StellarAssetClient::new(&env, &token_address);
+        assert_eq!(token.balance(&alice), 1_000);
+        assert_eq!(token.balance(&bob), 1_000);
+        assert_eq!(client.summary(), (2, 2, true, 10));
+        assert!(matches!(
+            client.try_deposit(&alice),
+            Err(Ok(EscrowError::AlreadySettled))
+        ));
+    }
+
 }
