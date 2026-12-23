@@ -3,6 +3,10 @@ name: Cohorta checks
 permissions:
   contents: write
 
+concurrency:
+  group: cohorta-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
