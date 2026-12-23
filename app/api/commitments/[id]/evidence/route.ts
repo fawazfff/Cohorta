@@ -1,0 +1,36 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb } from "@/lib/db";
+import { getSessionUser } from "@/lib/session";
+
+export const runtime = "nodejs";
+
+export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getSessionUser(request);
+    if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
+    const { id } = await context.params;
+    const body = await request.json();
+    const evidenceUrl = String(body.evidenceUrl ?? "").trim();
+    const note = String(body.note ?? "").trim();
+    let url: URL;
+    try { url = new URL(evidenceUrl); } catch { return NextResponse.json({ error: "Enter a valid evidence link." }, { status: 400 }); }
+    if (url.protocol !== "https:") return NextResponse.json({ error: "Evidence links must use HTTPS." }, { status: 400 });
+    if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
+    const sql = getDb();
+    const members = await sql.query(
+      "SELECT id::text FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid AND deposit_status = 'confirmed' LIMIT 1",
+      [id, user.id],
+    );
+    if (!members.length) return NextResponse.json({ error: "Evidence opens after your Testnet deposit is confirmed." }, { status: 403 });
+    const saved = await sql.query(
+      "INSERT INTO evidence_submissions (commitment_id, member_id, evidence_url, note) VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT (member_id) DO UPDATE SET evidence_url = EXCLUDED.evidence_url, note = EXCLUDED.note, submitted_at = now(), review_status = 'pending' RETURNING id::text",
+      [id, members[0].id, evidenceUrl, note],
+    );
+    await sql.query("UPDATE commitment_members SET completion_status = 'submitted' WHERE id = $1::uuid", [members[0].id]);
+    await sql.query("INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, 'evidence.submitted', $3::jsonb)", [id, user.id, JSON.stringify({ submissionId: saved[0].id })]);
+    return NextResponse.json({ ok: true, submissionId: saved[0].id });
+  } catch (error) {
+    console.error("evidence submission failed", error);
+    return NextResponse.json({ error: "Could not submit your evidence." }, { status: 503 });
+  }
+}

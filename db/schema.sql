@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS evidence_submissions (
   member_id UUID NOT NULL REFERENCES commitment_members(id) ON DELETE CASCADE,
   evidence_url TEXT NOT NULL,
   note TEXT,
+  review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending','approved','rejected','appealed')),
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (member_id)
 );
@@ -82,7 +83,42 @@ CREATE TABLE IF NOT EXISTS commitment_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS wallet_auth_challenges (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  wallet_address TEXT NOT NULL,
+  nonce TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS wallet_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS commitment_invites (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  commitment_id UUID NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
+  invite_code TEXT NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(16),'hex'),
+  created_by UUID NOT NULL REFERENCES users(id),
+  invited_wallet_address TEXT,
+  max_uses INTEGER NOT NULL DEFAULT 1 CHECK (max_uses > 0),
+  used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS commitments_status_deadline_idx ON commitments(status, deadline);
 CREATE INDEX IF NOT EXISTS commitment_members_commitment_idx ON commitment_members(commitment_id);
 CREATE INDEX IF NOT EXISTS evidence_submissions_commitment_idx ON evidence_submissions(commitment_id);
 CREATE INDEX IF NOT EXISTS commitment_events_commitment_created_idx ON commitment_events(commitment_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS wallet_sessions_user_expires_idx ON wallet_sessions(user_id, expires_at);
+CREATE INDEX IF NOT EXISTS wallet_auth_challenges_expiry_idx ON wallet_auth_challenges(expires_at);
+CREATE INDEX IF NOT EXISTS commitment_invites_commitment_idx ON commitment_invites(commitment_id);
+
+ALTER TABLE evidence_submissions ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'pending';
