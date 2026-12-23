@@ -1,11 +1,12 @@
 "use client";
 import {useState} from "react";
+import Link from "next/link";
 export default function CohortaNav(){
  const [open,setOpen]=useState(false);
  return <nav className="nav shell site-nav">
   <a className="brand" href="/" aria-label="Cohorta home"><span className="brand-mark">C<span>.</span></span><span>Cohorta</span></a>
-  <div className="nav-links"><a href="/how-it-works">How it works</a><a href="/explore">Explore groups</a><a href="/dashboard">Workspace</a></div>
-  <div className="nav-actions"><span className="live-pill"><i/> STELLAR TESTNET</span><a className="ghost-button nav-send-button" href="/start">Start a commitment</a><button type="button" className="mobile-menu-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><span>{open?"×":"☰"}</span><small>Menu</small></button></div>
-  {open&&<div className="mobile-site-menu"><div className="mobile-menu-head"><span>Explore Cohorta</span><button type="button" onClick={()=>setOpen(false)}>×</button></div><a href="/how-it-works" onClick={()=>setOpen(false)}>How it works <b>→</b></a><a href="/explore" onClick={()=>setOpen(false)}>Explore groups <b>→</b></a><a href="/dashboard" onClick={()=>setOpen(false)}>Workspace <b>→</b></a><a className="mobile-menu-primary" href="/start" onClick={()=>setOpen(false)}>Start a commitment <b>→</b></a></div>}
+  <div className="nav-links"><Link href="/how-it-works">How it works</Link><Link href="/explore">Explore groups</Link><Link href="/dashboard">Workspace</Link></div>
+  <div className="nav-actions"><span className="live-pill"><i/> STELLAR TESTNET</span><Link className="ghost-button nav-send-button" href="/start">Start a commitment</Link><button type="button" className="mobile-menu-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><span>{open?"×":"☰"}</span><small>Menu</small></button></div>
+  {open&&<div className="mobile-site-menu"><div className="mobile-menu-head"><span>Explore Cohorta</span><button type="button" onClick={()=>setOpen(false)}>×</button></div><Link href="/how-it-works" onClick={()=>setOpen(false)}>How it works <b>→</b></Link><Link href="/explore" onClick={()=>setOpen(false)}>Explore groups <b>→</b></Link><Link href="/dashboard" onClick={()=>setOpen(false)}>Workspace <b>→</b></Link><Link className="mobile-menu-primary" href="/start" onClick={()=>setOpen(false)}>Start a commitment <b>→</b></Link></div>}
  </nav>;
 }
