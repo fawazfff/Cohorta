@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import { hasContractEvent } from "@/lib/stellar-events";
 import { verifyEvidenceObject, deleteEvidenceObject } from "@/lib/evidence-storage";
 
 export const runtime = "nodejs";
@@ -19,6 +21,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const evidenceUrl = String(body.evidenceUrl ?? "").trim();
     const objectKey = String(body.objectKey ?? "").trim();
     const appeal = body.appeal === true;
+    const completionTxHash = String(body.completionTxHash ?? "").toLowerCase();
     if (Boolean(evidenceUrl) === Boolean(objectKey)) return NextResponse.json({ error: "Provide one evidence link or one uploaded file." }, { status: 400 });
     if (objectKey) {
       if (!objectKey.startsWith("commitments/" + id + "/" + user.id + "/") || objectKey.includes("..") || objectKey.startsWith("/")) {
@@ -42,7 +45,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
     const sql = getDb();
-    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
+    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours, settlement_tx_hash, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
     if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const deadline = new Date(commitmentRows[0].deadline).getTime();
     const reviewCloses = deadline + Number(commitmentRows[0].review_period_hours) * 3_600_000;
@@ -52,6 +55,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       [id, user.id],
     );
     if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members." }, { status: 403 });
+    if (!/^[0-9a-f]{64}$/.test(completionTxHash) || !commitmentRows[0].contract_id) {
+      return NextResponse.json({ error: "A confirmed on-chain completion record is required." }, { status: 400 });
+    }
+    const rpcServer = new rpc.Server(process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org");
+    const completionTransaction = await rpcServer.getTransaction(completionTxHash);
+    if (completionTransaction.status !== "SUCCESS" || completionTransaction.txHash.toLowerCase() !== completionTxHash ||
+      !hasContractEvent(completionTransaction, String(commitmentRows[0].contract_id), "escrow_completion_submitted", [user.wallet_address])) {
+      return NextResponse.json({ error: "The completion record is not confirmed by this escrow contract." }, { status: 409 });
+    }
+    const completionRound = await rpcServer.queryContract(String(commitmentRows[0].contract_id), "completion_round", {
+      participant: new Address(user.wallet_address),
+    }, Networks.TESTNET);
+    if (Number(completionRound.result) !== (appeal ? 2 : 1)) {
+      return NextResponse.json({ error: "The on-chain completion round does not match this submission." }, { status: 409 });
+    }
     if (appeal) {
       if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses || commitmentRows[0].settlement_tx_hash || !["open", "locked", "review"].includes(commitmentRows[0].status)) {
         return NextResponse.json({ error: "An appeal is available only after a rejection and before the review window closes." }, { status: 409 });
