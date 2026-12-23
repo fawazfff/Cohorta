@@ -1,8 +1,21 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand,
+  GetBucketCorsCommand,
+  PutBucketCorsCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const BUCKET = process.env.COHORTA_EVIDENCE_BUCKET || "cohorta-evidence";
+const EVIDENCE_ORIGINS = [
+  "https://cohorta-git-main-fawaz-ibrahims-projects.vercel.app",
+  "https://cohorta-6nxxs7h5x-fawaz-ibrahims-projects.vercel.app",
+];
 let client: S3Client | undefined;
+let corsSetup: Promise<void> | undefined;
 
 export function getEvidenceStorage() {
   if (!client) {
@@ -22,6 +35,51 @@ export function getEvidenceStorage() {
 }
 
 export const evidenceBucket = BUCKET;
+
+/**
+ * API-created Neon buckets do not necessarily have the browser CORS policy
+ * that the Neon CLI applies. Set a narrow policy for the exact Cohorta origins
+ * before returning a browser PUT URL. Credentials stay on the server.
+ */
+export async function ensureEvidenceBucketCors() {
+  if (!corsSetup) {
+    corsSetup = (async () => {
+      const s3 = getEvidenceStorage();
+      let configured = false;
+      try {
+        const current = await s3.send(new GetBucketCorsCommand({ Bucket: BUCKET }));
+        configured = Boolean(current.CORSRules?.some(rule =>
+          EVIDENCE_ORIGINS.every(origin => rule.AllowedOrigins?.includes(origin)) &&
+          rule.AllowedMethods?.includes("PUT") &&
+          rule.AllowedHeaders?.includes("*")
+        ));
+      } catch {
+        // A bucket with no CORS document returns an error. The PUT below
+        // either creates the policy or surfaces a real permission problem.
+      }
+
+      if (!configured) {
+        await s3.send(new PutBucketCorsCommand({
+          Bucket: BUCKET,
+          CORSConfiguration: {
+            CORSRules: [{
+              AllowedOrigins: EVIDENCE_ORIGINS,
+              AllowedMethods: ["GET", "HEAD", "PUT"],
+              AllowedHeaders: ["*"],
+              ExposeHeaders: ["ETag"],
+              MaxAgeSeconds: 3600,
+            }],
+          },
+        }));
+      }
+    })().catch(error => {
+      corsSetup = undefined;
+      throw error;
+    });
+  }
+
+  await corsSetup;
+}
 
 export function safeEvidenceFilename(value: string) {
   const name = value.split(/[\\/]/).pop() ?? "evidence";
