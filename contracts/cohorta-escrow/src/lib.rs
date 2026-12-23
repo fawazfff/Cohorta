@@ -1,7 +1,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, symbol_short, token, Address, Env, Vec,
+    contract, contracterror, contractimpl, contracttype, symbol_short, token, panic_with_error, Address, Env, Vec,
 };
 
 #[contracterror]
@@ -81,6 +81,7 @@ impl CohortaEscrow {
         env.storage()
             .instance()
             .set(&DataKey::Participants, &Vec::<Address>::new(&env));
+        env.storage().instance().extend_ttl(100, 5_000_000);
     }
 
     /// A participant authorises an exact USDC deposit into this escrow.
@@ -119,9 +120,11 @@ impl CohortaEscrow {
         env.storage()
             .instance()
             .set(&DataKey::Participants, &participants);
+        env.storage().persistent().extend_ttl(&key, 100, 5_000_000);
 
         // Keep the config live after the deposit window and review period.
         env.storage().instance().set(&DataKey::Config, &config);
+        env.storage().instance().extend_ttl(100, 5_000_000);
         Ok(())
     }
 
@@ -163,15 +166,15 @@ impl CohortaEscrow {
             return Ok(0);
         }
 
+        let mut checked_winners: Vec<Address> = Vec::new(&env);
         for winner in successful.iter() {
             if !participants.contains(&winner) {
                 return Err(EscrowError::UnknownParticipant);
             }
-        }
-        for (index, winner) in successful.iter().enumerate() {
-            if successful.iter().take(index).any(|prior| prior == winner) {
+            if checked_winners.contains(&winner) {
                 return Err(EscrowError::DuplicateWinner);
             }
+            checked_winners.push_back(winner);
         }
 
         let participant_count = participants.len() as i128;
@@ -182,8 +185,10 @@ impl CohortaEscrow {
 
         let escrow_address = env.current_contract_address();
         let token_client = token::Client::new(&env, &config.token);
-        for (index, winner) in successful.iter().enumerate() {
-            let extra = if index == 0 { remainder } else { 0 };
+        let mut first_winner = true;
+        for winner in successful.iter() {
+            let extra = if first_winner { remainder } else { 0 };
+            first_winner = false;
             let payout = config.deposit_amount + reward_per_winner + extra;
             token_client.transfer(&escrow_address, &winner, &payout);
         }
@@ -263,14 +268,7 @@ mod test {
     fn setup(
         min_participants: u32,
         max_participants: u32,
-    ) -> (
-        Env,
-        Address,
-        Address,
-        Address,
-        Address,
-        CohortaEscrowClient<'static>,
-    ) {
+    ) -> (Env, Address, Address, Address, Address, Address, Address) {
         let env = Env::default();
         env.mock_all_auths();
         let admin = Address::generate(&env);
@@ -295,13 +293,13 @@ mod test {
                 &max_participants,
             ),
         );
-        let client = CohortaEscrowClient::new(&env, &contract_id);
-        (env, admin, alice, bob, carol, client)
+        (env, admin, alice, bob, carol, token_address, contract_id)
     }
 
     #[test]
     fn winners_recover_deposit_and_split_forfeiture() {
-        let (env, admin, alice, bob, carol, client) = setup(2, 5);
+        let (env, admin, alice, bob, carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         client.deposit(&bob);
         client.deposit(&carol);
@@ -309,7 +307,7 @@ mod test {
         env.ledger().with_mut(|ledger| ledger.timestamp = 20);
         client.settle(&admin, &soroban_sdk::vec![&env, alice.clone(), bob.clone()]);
 
-        let token = StellarAssetClient::new(&env, &client.token());
+        let token = StellarAssetClient::new(&env, &token_address);
         assert_eq!(token.balance(&alice), 1_050);
         assert_eq!(token.balance(&bob), 1_050);
         assert_eq!(token.balance(&carol), 900);
@@ -318,12 +316,13 @@ mod test {
 
     #[test]
     fn underfilled_group_gets_refunded() {
-        let (env, admin, alice, _bob, _carol, client) = setup(2, 5);
+        let (env, admin, alice, _bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         env.ledger().with_mut(|ledger| ledger.timestamp = 20);
         client.settle(&admin, &soroban_sdk::vec![&env]);
 
-        let token = StellarAssetClient::new(&env, &client.token());
+        let token = StellarAssetClient::new(&env, &token_address);
         assert_eq!(token.balance(&alice), 1_000);
         assert_eq!(client.summary(), (1, 2, true, 10));
     }
