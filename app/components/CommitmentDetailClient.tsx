@@ -1,16 +1,258 @@
 "use client";
 import Link from "next/link";
-import {useEffect,useState} from "react";
-import {useWallet} from "./WalletProvider";
-type Detail={id:string;title:string;description:string;deadline:string;deposit_amount:string;max_participants:number;min_participants:number;visibility:string;verification_method:string;status:string;invite_code:string;member_count:number;funded_count:number;joined:boolean};
-type Member={id:string;display_name:string;role:string;deposit_status:string;completion_status:string};
-export default function CommitmentDetailClient({id,inviteCode}:{id:string;inviteCode?:string}){
- const {authenticated,connect,connecting}=useWallet();const [item,setItem]=useState<Detail|null>(null);const [members,setMembers]=useState<Member[]>([]);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
- async function refresh(){const r=await fetch("/api/commitments/"+id,{cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not load commitment.");setItem(d.commitment);setMembers(d.members??[]);}
- useEffect(()=>{let active=true;fetch("/api/commitments/"+id,{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not load commitment.");if(active){setItem(d.commitment);setMembers(d.members??[]);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[id]);
- async function join(){if(!authenticated){await connect();return;}setBusy(true);setError("");try{const r=await fetch("/api/commitments/"+id+"/join",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inviteCode})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not join.");setMessage(d.message||"You are already in this group.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Could not join.");}finally{setBusy(false);}}
- async function copy(){const url=window.location.origin+"/join/"+item?.invite_code;try{await navigator.clipboard.writeText(url);setMessage("Invite link copied.");}catch{setMessage(url);}}
- if(loading)return <main className="page-shell"><div className="loading-state">Loading commitment…</div></main>;
- if(!item)return <main className="page-shell"><Link href="/explore">← Explore groups</Link><p>{error||"Commitment not found."}</p></main>;
- return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><span className="brand-mark">c<span>.</span></span><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace ↗</Link></div></header><div className="detail-page"><Link className="back-link" href="/explore">← Back to explore</Link><div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status "+item.status}>{item.status}</span></div><div className="detail-grid"><section className="detail-main-card"><div className="detail-card-head"><div><span className="micro-label">POTENTIAL POOL</span><h2>{(Number(item.deposit_amount)*item.max_participants).toFixed(2)} <small>USDC</small></h2></div><span className="detail-icon">↗</span></div><div className="pool-track detail-track">{Array.from({length:item.max_participants}).map((_,i)=><i key={i} className={i<item.member_count?"":"empty"}/>)}</div><div className="detail-meta"><span>{item.member_count} of {item.max_participants} members</span><span>{item.funded_count} deposits confirmed</span></div><div className="detail-separator"/><div className="detail-info-row"><span>Deposit per person</span><b>{Number(item.deposit_amount).toFixed(2)} USDC</b></div><div className="detail-info-row"><span>Minimum group size</span><b>{item.min_participants} people</b></div><div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString()}</b></div><div className="detail-info-row"><span>Verification</span><b>{item.verification_method.replaceAll("_"," ")}</b></div><div className="detail-info-row"><span>Network</span><b>Stellar Testnet</b></div><div className="truth-strip"><strong>Deposits disabled.</strong><span>Do not send USDC to a wallet address. Escrow will be enabled only after the Cohorta contract is deployed and verified.</span></div></section><aside className="detail-side-card"><span className="micro-label">YOUR NEXT STEP</span><h3>{item.joined?"You're part of this group.":"Join this commitment."}</h3><p>{item.joined?"Share the invite link with your group. Deposits will open after the escrow contract is ready.":"Read the goal, deadline, deposit and verification method before joining."}</p>{item.joined?<button className="primary-wide" onClick={copy}>Copy invite link ↗</button>:<button className="primary-wide" disabled={busy||connecting} onClick={join}>{busy?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ↗":"Connect wallet to join ↗"}</button>}{error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}<div className="safety-note"><span>⌑</span><p>Every participant connects their own wallet. No one should share a secret key or send funds outside the future contract flow.</p></div></aside></div><section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{member.deposit_status==="confirmed"?"Deposit confirmed":"Awaiting deposit"}</span></div>)}</section></div></main>;
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useWallet, getWalletSigner } from "./WalletProvider";
+import {
+  deployCommitmentEscrow,
+  depositIntoEscrow,
+  ensureUsdcTrustline,
+  settleEscrow,
+} from "@/lib/stellar-actions";
+
+type Detail = {
+  id: string; title: string; description: string; deadline: string; deposit_amount: string;
+  max_participants: number; min_participants: number; visibility: string; verification_method: string;
+  review_period_hours: number; status: string; invite_code: string; member_count: number; funded_count: number;
+  joined: boolean; creator_id: string; contract_id: string | null; contract_deploy_tx_hash: string | null;
+  settlement_tx_hash: string | null; token_contract: string;
+};
+type Member = {
+  id: string; user_id: string; display_name: string; role: string; deposit_status: string;
+  deposit_tx_hash: string | null; completion_status: string;
+};
+type Evidence = {
+  id: string; submitter_id: string; display_name: string; evidence_url: string; note: string | null;
+  review_status: string; approvals: number; rejections: number; reviewed_by_me: boolean; submitted_at: string;
+};
+type CurrentUser = { id: string; address: string };
+
+export default function CommitmentDetailClient({ id, inviteCode }: { id: string; inviteCode?: string }) {
+  const { address, authenticated, connect, connecting } = useWallet();
+  const [item, setItem] = useState<Detail | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [evidenceUrl, setEvidenceUrl] = useState("");
+  const [evidenceNote, setEvidenceNote] = useState("");
+
+  const refresh = useCallback(async () => {
+    const response = await fetch("/api/commitments/" + id, { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load commitment.");
+    setItem(data.commitment);
+    setMembers(data.members ?? []);
+    setEvidence(data.evidence ?? []);
+    setCurrentUser(data.currentUser ?? null);
+  }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetch("/api/commitments/" + id, { cache: "no-store" })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load commitment.");
+        if (!active) return;
+        setItem(data.commitment);
+        setMembers(data.members ?? []);
+        setEvidence(data.evidence ?? []);
+        setCurrentUser(data.currentUser ?? null);
+      })
+      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "Could not load commitment."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, authenticated]);
+
+  const myMember = useMemo(
+    () => currentUser ? members.find(member => member.user_id === currentUser.id) ?? null : null,
+    [currentUser, members],
+  );
+  const isCreator = Boolean(currentUser && item && currentUser.id === item.creator_id);
+  const deadlineTime = item ? new Date(item.deadline).getTime() : 0;
+  const reviewEndsAt = item ? deadlineTime + item.review_period_hours * 3_600_000 : 0;
+  const reviewOpen = Date.now() >= deadlineTime && Date.now() <= reviewEndsAt;
+  const settlementOpen = Date.now() >= reviewEndsAt;
+  const settled = Boolean(item?.settlement_tx_hash || item?.status === "completed" || item?.status === "refunded");
+
+  async function join() {
+    if (!authenticated) { await connect(); return; }
+    setBusy("join"); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/commitments/" + id + "/join", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inviteCode }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not join.");
+      setMessage(data.message || "You joined this group.");
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not join."); }
+    finally { setBusy(""); }
+  }
+
+  async function deployEscrow() {
+    if (!address || !item) return;
+    setBusy("deploy"); setError(""); setMessage("Preparing the verified Cohorta escrow. Your wallet will ask you to approve Testnet transactions.");
+    try {
+      const signer = await getWalletSigner(address);
+      const deployed = await deployCommitmentEscrow({
+        signer,
+        tokenContract: item.token_contract,
+        depositAmount: item.deposit_amount,
+        deadline: item.deadline,
+        minParticipants: item.min_participants,
+        maxParticipants: item.max_participants,
+      });
+      const response = await fetch("/api/commitments/" + id + "/contract", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(deployed),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not register the escrow contract.");
+      setMessage("Escrow deployed and verified on Stellar Testnet.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Escrow deployment failed.");
+      setMessage("");
+    } finally { setBusy(""); }
+  }
+
+  async function deposit() {
+    if (!address || !item?.contract_id) return;
+    setBusy("deposit"); setError(""); setMessage("");
+    try {
+      const signer = await getWalletSigner(address);
+      const trustline = await ensureUsdcTrustline(address, signer);
+      if (trustline.created) {
+        setMessage("USDC trustline created. Get Testnet USDC from the Circle faucet, then return and deposit.");
+        return;
+      }
+      if (trustline.balance < Number(item.deposit_amount)) {
+        throw new Error("Your wallet has " + trustline.balance.toFixed(2) + " USDC. You need " + Number(item.deposit_amount).toFixed(2) + " USDC. Get Testnet USDC from the Circle faucet, then try again.");
+      }
+      const txHash = await depositIntoEscrow(item.contract_id, signer);
+      const response = await fetch("/api/commitments/" + id + "/deposit/confirm", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ txHash }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Deposit could not be confirmed.");
+      setMessage("Deposit confirmed on Stellar Testnet.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Deposit failed.");
+    } finally { setBusy(""); }
+  }
+
+  async function submitEvidence(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("evidence"); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/commitments/" + id + "/evidence", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ evidenceUrl, note: evidenceNote }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not submit evidence.");
+      setEvidenceUrl(""); setEvidenceNote("");
+      setMessage("Evidence submitted. Your group can review it after the deadline.");
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not submit evidence."); }
+    finally { setBusy(""); }
+  }
+
+  async function review(submissionId: string, decision: "approve" | "reject") {
+    setBusy("review-" + submissionId); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/commitments/" + id + "/review", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submissionId, decision }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not record your review.");
+      setMessage(data.finalized ? "Review recorded. Submission marked " + data.result + "." : "Review recorded.");
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not record review."); }
+    finally { setBusy(""); }
+  }
+
+  async function settle() {
+    if (!address || !item?.contract_id) return;
+    setBusy("settle"); setError(""); setMessage("Preparing the final result.");
+    try {
+      const prepareResponse = await fetch("/api/commitments/" + id + "/settlement/prepare", { cache: "no-store" });
+      const prepared = await prepareResponse.json();
+      if (!prepareResponse.ok) throw new Error(prepared.error || "Could not prepare settlement.");
+      const signer = await getWalletSigner(address);
+      const txHash = await settleEscrow(item.contract_id, signer, prepared.winners);
+      const response = await fetch("/api/commitments/" + id + "/settlement/confirm", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ txHash }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Settlement could not be confirmed.");
+      setMessage(data.refunded ? "The pool was refunded according to the group rules." : "The pool was settled. Successful members received their deposits and reward shares.");
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Settlement failed."); setMessage(""); }
+    finally { setBusy(""); }
+  }
+
+  async function copyInvite() {
+    if (!item) return;
+    const url = window.location.origin + "/join/" + item.invite_code;
+    try { await navigator.clipboard.writeText(url); setMessage("Invitation link copied."); }
+    catch { setMessage(url); }
+  }
+
+  if (loading) return <main className="page-shell"><div className="loading-state">Loading commitment…</div></main>;
+  if (!item) return <main className="page-shell"><Link href="/explore">← Explore groups</Link><p>{error || "Commitment not found."}</p></main>;
+
+  return <main className="page-shell">
+    <header className="page-header"><Link className="app-brand" href="/"><span className="brand-mark">c<span>.</span></span><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace ↗</Link></div></header>
+    <div className="detail-page">
+      <Link className="back-link" href="/explore">← Back to explore</Link>
+      <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>
+      <div className="detail-grid">
+        <section className="detail-main-card">
+          <div className="detail-card-head"><div><span className="micro-label">POTENTIAL POOL</span><h2>{(Number(item.deposit_amount)*item.max_participants).toFixed(2)} <small>USDC</small></h2></div><span className="detail-icon">↗</span></div>
+          <div className="pool-track detail-track">{Array.from({length:item.max_participants}).map((_,i)=><i key={i} className={i<item.member_count?"":"empty"}/>)}</div>
+          <div className="detail-meta"><span>{item.member_count} of {item.max_participants} members</span><span>{item.funded_count} deposits confirmed</span></div>
+          <div className="detail-separator"/>
+          <div className="detail-info-row"><span>Deposit per person</span><b>{Number(item.deposit_amount).toFixed(2)} USDC</b></div>
+          <div className="detail-info-row"><span>Minimum group size</span><b>{item.min_participants} people</b></div>
+          <div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString()}</b></div>
+          <div className="detail-info-row"><span>Review period</span><b>{item.review_period_hours} hours</b></div>
+          <div className="detail-info-row"><span>Verification</span><b>{item.verification_method.replaceAll("_"," ")}</b></div>
+          <div className="detail-info-row"><span>Network</span><b>Stellar Testnet</b></div>
+          {item.contract_id ? <div className="contract-status"><span className="micro-label">ESCROW CONTRACT VERIFIED</span><a href={"https://stellar.expert/explorer/testnet/contract/" + item.contract_id} target="_blank" rel="noreferrer">{item.contract_id.slice(0,8)}…{item.contract_id.slice(-6)} ↗</a>{item.contract_deploy_tx_hash&&<small><a href={"https://stellar.expert/explorer/testnet/tx/"+item.contract_deploy_tx_hash} target="_blank" rel="noreferrer">Deployment transaction ↗</a></small>}</div> : <div className="truth-strip"><strong>Escrow not deployed.</strong><span>Deposits remain disabled until the organiser deploys the verified Cohorta contract.</span></div>}
+          {item.settlement_tx_hash&&<div className="contract-status"><span className="micro-label">SETTLEMENT CONFIRMED</span><a href={"https://stellar.expert/explorer/testnet/tx/"+item.settlement_tx_hash} target="_blank" rel="noreferrer">View settlement transaction ↗</a></div>}
+        </section>
+        <aside className="detail-side-card">
+          <span className="micro-label">YOUR NEXT STEP</span>
+          {!myMember ? <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ↗":"Connect wallet to join ↗"}</button></> :
+          <><h3>{settled?"This commitment is settled.":"You're in this group."}</h3><p>{myMember.deposit_status==="confirmed"?"Your deposit is confirmed on Stellar Testnet.":myMember.deposit_status==="pending"?"Your place is saved. Complete the deposit when escrow is ready.":"Your deposit status: "+myMember.deposit_status+"."}</p>
+          {myMember.deposit_status==="pending"&&item.contract_id&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC ↗"}</button>}
+          {myMember.deposit_status==="pending"&&!item.contract_id&&!settled&&<p className="muted-note">Waiting for the organiser to deploy escrow.</p>}
+          {myMember.deposit_status==="confirmed"&&!settled&&Date.now()<=deadlineTime&&<form className="evidence-form" onSubmit={submitEvidence}><label>Evidence link<input type="url" required value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Short note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="What does this show?"/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Submitting…":"Submit evidence ↗"}</button></form>}
+          {myMember.completion_status==="submitted"&&<p className="muted-note">Evidence submitted. It will be reviewed after the deadline.</p>}
+          {myMember.completion_status==="approved"&&<p className="success-note">Your completion was approved.</p>}
+          {myMember.completion_status==="rejected"&&<p className="muted-note">Your completion was not approved.</p>}
+          <button className="secondary-wide" onClick={copyInvite}>Copy invite link ↗</button>
+          </>}
+          {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow ↗"}</button>}
+          {isCreator&&item.contract_id&&!settled&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":"Settle commitment ↗"}</button>}
+          {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM ↗</a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC ↗</a></div>}
+          {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}
+          <div className="safety-note"><span>⌑</span><p>Every participant connects their own wallet. Never share a secret key. All transactions are on Stellar Testnet and have no real-world value.</p></div>
+        </aside>
+      </div>
+      <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt ↗</a>}</div>)}</section>
+      {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence ↗</a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span></div>{reviewOpen&&myMember?.deposit_status==="confirmed"&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&!(item.verification_method==="organizer"&&myMember.role!=="organizer")&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
+      <p className="preview-disclaimer">Testnet only. Contract deployment, deposits and settlement are real Testnet transactions. Do not use mainnet funds.</p>
+    </div>
+  </main>;
 }
