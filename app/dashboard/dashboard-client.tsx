@@ -20,7 +20,6 @@ export default function DashboardClient() {
   const [selected, setSelected] = useState<Commitment | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletConnected, setWalletConnected] = useState(false);
-  const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
   const [amount, setAmount] = useState("2");
@@ -35,7 +34,7 @@ export default function DashboardClient() {
 
   const pool = useMemo(() => items.filter(x => x.joined).reduce((sum, x) => sum + x.amount * x.members, 0), [items]);
   const visible = active === "My commitments" ? items.filter(x => x.joined) : active === "Explore groups" ? items.filter(x => !x.joined || x.status === "Open") : items;
-  const flash = (message: string) => { setNotice(message); window.dispatchEvent(new CustomEvent("cohorta:toast", { detail: message })); window.setTimeout(() => setNotice(""), 3200); };
+  const flash = (message: string) => { window.dispatchEvent(new CustomEvent("cohorta:toast", { detail: message })); };
 
   function createCommitment(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -87,6 +86,5 @@ export default function DashboardClient() {
     {showCreate&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false)}}><form className="create-modal" onSubmit={createCommitment}><div className="modal-head"><div><span className="micro-label">START SOMETHING TOGETHER</span><h2>New commitment</h2><p>Set the terms before you invite your people.</p></div><button type="button" className="modal-close" onClick={()=>setShowCreate(false)}>×</button></div><label>What are you committing to?<input required minLength={4} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Run three times every week"/></label><label>Give your group a little context<textarea required value={detail} onChange={e=>setDetail(e.target.value)} placeholder="What does success look like? Be clear so everyone agrees."/></label><div className="form-two"><label>Deposit per person<div className="input-suffix"><input required type="number" min="0.1" step="0.1" value={amount} onChange={e=>setAmount(e.target.value)}/><span>USDC</span></div></label><label>Group size<select value={max} onChange={e=>setMax(e.target.value)}><option value="3">3 people</option><option value="4">4 people</option><option value="5">5 people</option><option value="6">6 people</option><option value="8">8 people</option><option value="10">10 people</option></select></label></div><div className="form-two"><label>Deadline<input required type="date" min={new Date().toISOString().slice(0,10)} value={deadline} onChange={e=>setDeadline(e.target.value)}/></label><label>How will you verify?<select value={verification} onChange={e=>setVerification(e.target.value)}><option>Evidence + peer review</option><option>Organizer approval</option><option>Peer vote</option></select></label></div><div className="modal-estimate"><span>Potential shared pool</span><b>{money(Number(amount||0)*Number(max||0))} USDC <small>if everyone joins</small></b></div><div className="modal-actions"><button type="button" className="secondary-wide" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-wide" type="submit">Create commitment <span>↗</span></button></div><p className="modal-footnote">This creates a local preview only. Your group will review and accept terms before any testnet deposit.</p></form></div>}
 
     {walletOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setWalletOpen(false)}}><div className="wallet-modal"><button className="modal-close" onClick={()=>setWalletOpen(false)}>×</button><div className="wallet-mark">✳</div><span className="micro-label">STELLAR TESTNET</span><h2>Bring your wallet.</h2><p>Connect a Stellar wallet to associate your account, deposit test USDC and receive payouts.</p><div className="wallet-provider"><span className="provider-icon">S</span><div><b>Stellar browser wallet</b><small>Wallet integration is being connected.</small></div><span className="provider-soon">SOON</span></div><button className="secondary-wide" onClick={()=>{setWalletOpen(false);flash("Wallet authentication is not connected yet.")}}>Got it</button><p className="modal-footnote">Never share your secret key. Cohorta will only request transaction signatures.</p></div></div>}
-    {notice&&<div className="toast-message"><span>✓</span>{notice}</div>}
   </main>;
 }
