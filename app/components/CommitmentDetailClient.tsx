@@ -263,6 +263,17 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const prepareResponse = await fetch("/api/commitments/" + id + "/settlement/prepare", { cache: "no-store" });
       const prepared = await prepareResponse.json();
       if (!prepareResponse.ok) throw new Error(prepared.error || "Could not prepare settlement.");
+      if (prepared.willRefund) {
+        const reason = prepared.refundReason === "unresolved_reviews"
+          ? "Some evidence reviews are unresolved. Settling now will refund all deposited USDC."
+          : prepared.refundReason === "minimum_not_met"
+            ? "The minimum group size was not reached. Settling will refund all deposits."
+            : "No member has been approved. Settling will refund all deposits.";
+        if (!window.confirm(reason + " Continue?")) {
+          setMessage("");
+          return;
+        }
+      }
       const { settleEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
       const txHash = await settleEscrow(item.contract_id, signer, prepared.winners);
