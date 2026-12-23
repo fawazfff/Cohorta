@@ -2128,3 +2128,6 @@ button:disabled { cursor: not-allowed; }
 .review-actions button:first-child{background:var(--yellow)}
 .review-actions button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){.evidence-card{padding:15px}.faucet-links{gap:10px}}
+
+.brand-logo{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:contain}
+.footer .brand-logo{width:34px;height:34px;flex-basis:34px}
