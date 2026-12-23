@@ -18,7 +18,7 @@ export default function Home() {
         <div className="hero-buddy"><div className="cohort-buddy"><span>c.</span></div><div><b>Cohorta</b><small>Better when you show up together.</small></div></div>
       </div>
       <div className="hero-stage" aria-label="Cohorta commitment preview">
-        <Image className="hero-photo" src="https://unsplash.com/photos/three-people-out-for-a-run-together-Z0xJwm549Ss/download?force=true&w=1600" alt="Friends running together outdoors" width={1000} height={1200} priority unoptimized/>
+        <Image className="hero-photo" src="https://unsplash.com/photos/three-people-out-for-a-run-together-Z0xJwm549Ss/download?force=true&w=1600" alt="Friends running together outdoors" width={1000} height={1200} priority/>
         <article className="gift-card cohort-gift">
           <div className="gift-topline"><span>Cohorta</span><span className="gift-stamp">TESTNET</span></div>
           <div className="gift-amount"><small>USDC</small>06</div>
