@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet, getWalletSigner } from "./WalletProvider";
+import InviteManager from "./InviteManager";
 
 type Detail = {
   id: string; title: string; description: string; deadline: string; deposit_amount: string;
