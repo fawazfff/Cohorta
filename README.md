@@ -18,7 +18,7 @@ Planned production URL: https://cohorta-brown.vercel.app
 - Neon-backed commitment creation, open-group discovery, invitation links, joining and activity history.
 - Commitment detail pages with participant lists and agreed terms.
 - Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.
-- Wallet-signed Testnet USDC deposits, transaction receipts, private evidence file uploads or HTTPS links, one-time evidence appeals during the review window, peer/organiser review and on-chain settlement/refunds.
+- Wallet-signed Testnet USDC deposits, transaction receipts, private evidence file uploads or HTTPS links, one-time evidence appeals during the review window, peer/organiser review, organiser cancellation and permissionless emergency refunds after an inactivity grace period.
 - Database confirmation checks for deployed contract code, commitment configuration, deposit state and final winner list.
 - Testnet network configuration and Testnet USDC contract reference.
 
