@@ -11,6 +11,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const user = await getSessionUser(request);
+    await getDb().query("UPDATE commitments SET status = 'review', updated_at = now() WHERE status IN ('open', 'locked') AND deadline <= now() AND settlement_tx_hash IS NULL");
     const rows = await getDb().query(
       "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.status, CASE WHEN c.visibility = 'link' THEN c.invite_code ELSE NULL END AS invite_code, c.creator_id::text, c.contract_id, c.contract_deploy_tx_hash, c.settlement_tx_hash, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
