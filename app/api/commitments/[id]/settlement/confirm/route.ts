@@ -40,13 +40,26 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     const members = await sql.query(
-      "SELECT id::text, user_id::text, deposit_status, completion_status FROM commitment_members WHERE commitment_id = $1::uuid AND deposit_status = 'confirmed' ORDER BY joined_at ASC",
+      "SELECT m.id::text, m.user_id::text, u.wallet_address, m.deposit_status, m.completion_status FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' ORDER BY m.joined_at ASC",
       [id],
     );
     if (members.length !== Number(values[0])) return NextResponse.json({ error: "The database participant count does not match the escrow contract." }, { status: 409 });
 
+    const settlementState = await server.queryContract(commitment.contract_id, "settlement_summary", {}, Networks.TESTNET);
+    const state = settlementState.result as [boolean, unknown[]];
+    if (!Array.isArray(state) || state.length !== 2 || !Array.isArray(state[1])) {
+      return NextResponse.json({ error: "Could not read the escrow settlement outcome." }, { status: 400 });
+    }
     const winners = members.filter(member => member.completion_status === "approved");
-    const refunded = members.length < Number(commitment.min_participants) || winners.length === 0;
+    const refunded = state[0] === true;
+    const onChainWinners = state[1].map(address => String(address)).sort();
+    const expectedWinners = winners.map(member => member.wallet_address).sort();
+    if (!refunded && JSON.stringify(onChainWinners) !== JSON.stringify(expectedWinners)) {
+      return NextResponse.json({ error: "The on-chain winner list does not match the reviewed submissions." }, { status: 409 });
+    }
+    if (refunded && onChainWinners.length !== 0) {
+      return NextResponse.json({ error: "The contract refund result is inconsistent." }, { status: 409 });
+    }
     const deposit = Number(commitment.deposit_amount);
     const forfeited = refunded ? 0 : (members.length - winners.length) * deposit;
     const share = winners.length > 0 ? Math.floor((forfeited / winners.length) * 10_000_000) / 10_000_000 : 0;
