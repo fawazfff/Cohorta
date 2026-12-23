@@ -55,8 +55,8 @@ export async function POST(request: NextRequest) {
     await sql.query("INSERT INTO commitment_members (commitment_id, user_id, role, deposit_status) VALUES ($1::uuid, $2::uuid, 'organizer', 'pending')", [commitment.id, user.id]);
     await sql.query("INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, 'commitment.created', $3::jsonb)", [commitment.id, user.id, JSON.stringify({ title, minParticipants, maxParticipants, amount, visibility })]);
     return NextResponse.json({
-      commitmentId: commitment.id, inviteCode: commitment.invite_code,
-      inviteUrl: "/join/" + commitment.invite_code, depositStatus: "pending",
+      commitmentId: commitment.id, inviteCode: visibility === "link" ? commitment.invite_code : null,
+      inviteUrl: visibility === "link" ? "/join/" + commitment.invite_code : null, depositStatus: "pending",
       message: "Commitment saved. Deposits stay disabled until escrow is deployed and verified on Testnet.",
     }, { status: 201 });
   } catch (error) {
