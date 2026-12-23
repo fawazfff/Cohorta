@@ -301,11 +301,16 @@ impl CohortaEscrow {
         let key = DataKey::CompletionRound(participant.clone());
         let current_round: u32 = env.storage().persistent().get(&key).unwrap_or(0);
         if round == 2 {
-            if current_round != 1 { return Err(EscrowError::AppealNotAvailable); }
-            let (total, approvals): (u32, u32) = env.storage().persistent()
-                .get(&DataKey::VoteCounts(participant.clone(), 1)).unwrap_or((0, 0));
-            let quorum = participants.len().saturating_sub(1) / 2 + 1;
-            if total < quorum || approvals > total - approvals { return Err(EscrowError::AppealNotAvailable); }
+            if current_round == 1 {
+                let (total, approvals): (u32, u32) = env.storage().persistent()
+                    .get(&DataKey::VoteCounts(participant.clone(), 1)).unwrap_or((0, 0));
+                let quorum = participants.len().saturating_sub(1) / 2 + 1;
+                if total < quorum || approvals > total - approvals {
+                    return Err(EscrowError::AppealNotAvailable);
+                }
+            } else if current_round != 2 {
+                return Err(EscrowError::AppealNotAvailable);
+            }
         } else if current_round > 1 {
             return Err(EscrowError::InvalidConfiguration);
         }
@@ -721,6 +726,7 @@ mod test {
         client.vote_completion(&bob, &alice, &false);
         client.vote_completion(&carol, &alice, &false);
         env.ledger().set_timestamp(11);
+        client.submit_completion(&alice, &2);
         client.submit_completion(&alice, &2);
         assert_eq!(client.completion_round(&alice), 2);
     }
