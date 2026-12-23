@@ -126,7 +126,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const reviewEndsAt = item ? deadlineTime + item.review_period_hours * 3_600_000 : 0;
   const reviewOpen = Date.now() >= deadlineTime && Date.now() <= reviewEndsAt;
   const settlementOpen = Date.now() >= reviewEndsAt;
-  const settled = Boolean(item?.settlement_tx_hash || item?.status === "completed" || item?.status === "refunded");
+  const settled = Boolean(item?.settlement_tx_hash || item?.status === "completed" || item?.status === "refunded" || item?.status === "cancelled");
   const canReview = Boolean(myMember && (myMember!.deposit_status === "confirmed" || (item?.verification_method === "organizer" && myMember!.role === "organizer")));
   const myPayoutTotal = payouts.reduce((sum, payout) => sum + Number(payout.amount), 0);
 
@@ -329,6 +329,27 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     finally { setBusy(""); }
   }
 
+  async function cancelCommitment() {
+    if (!address || !item?.contract_id) return;
+    setBusy("cancel"); setError(""); setMessage("");
+    try {
+      if (pendingSettlementHash) {
+        await confirmSettlement(pendingSettlementHash);
+        return;
+      }
+      if (!window.confirm("Cancel this commitment? Every deposited member will receive their full deposit back. This cannot be undone.")) return;
+      const { cancelEscrow } = await import("@/lib/stellar-actions");
+      const signer = await getWalletSigner(address);
+      const txHash = await cancelEscrow(item.contract_id, signer);
+      setPendingSettlementHash(txHash);
+      persistPending("settlement", txHash);
+      await confirmSettlement(txHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not cancel this commitment.");
+      setMessage("");
+    } finally { setBusy(""); }
+  }
+
   async function copyInvite() {
     if (!item) return;
     if (item.visibility === "invite_only") { setMessage("This is a private group. Create personal links in the invitation section below."); return; }
@@ -380,6 +401,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM </a></div>}
           {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ("+registeredCount+"/"+members.length+") "}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
           {isCreator&&item.contract_id&&!settled&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":pendingSettlementHash?"Confirm settlement ":"Settle commitment "}</button>}
+          {isCreator&&item.contract_id&&!settled&&Date.now()<deadlineTime&&<button className="secondary-wide" disabled={busy==="cancel"} onClick={cancelCommitment}>{busy==="cancel"?"Cancelling…":pendingSettlementHash?"Confirm pending transaction ":"Cancel commitment and refund deposits"}</button>}
           {registrationTxHash&&<div className="contract-status"><a href={"https://stellar.expert/explorer/testnet/tx/"+registrationTxHash} target="_blank" rel="noreferrer">Wallet registration receipt </a></div>}
           {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM </a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC </a></div>}
           {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}
