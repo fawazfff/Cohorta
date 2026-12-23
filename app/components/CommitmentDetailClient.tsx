@@ -296,7 +296,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   if (!item) return <main className="page-shell"><Link href="/explore">← Explore groups</Link><p>{error || "Commitment not found."}</p></main>;
 
   return <main className="page-shell">
-    <header className="page-header"><Link className="app-brand" href="/"><Image src="/favicon.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace ↗</Link></div></header>
+    <header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace ↗</Link></div></header>
     <div className="detail-page">
       <Link className="back-link" href="/explore">← Back to explore</Link>
       <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>
