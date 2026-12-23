@@ -2102,3 +2102,29 @@ button:disabled { cursor: not-allowed; }
 .photo-credit{position:absolute;right:22px;bottom:32px;color:white;font-size:9px;text-decoration:underline;z-index:4}
 .hero-stage .cohort-gift{z-index:2;transform:rotate(-4deg);backdrop-filter:blur(5px)}
 @media(max-width:760px){.hero-photo{inset:14px 8px;width:calc(100% - 16px);height:calc(100% - 28px)}.hero-stage:after{inset:14px 8px}.photo-credit{right:14px;bottom:20px}}
+
+
+/* Live escrow and evidence controls */
+.contract-status{display:flex;flex-direction:column;gap:7px;padding:16px 0;border-bottom:1px solid var(--line)}
+.contract-status>span{color:#356a45}.contract-status>a{font-size:12px;font-weight:800;text-decoration:underline}.contract-status small a{font-size:10px;color:rgba(23,22,18,.55)}
+.deploy-button,.settle-button{margin-top:12px}
+.faucet-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}.faucet-links a{font-size:10px;text-decoration:underline;color:rgba(23,22,18,.62)}
+.muted-note,.success-note{font-size:11px;line-height:1.55;margin:14px 0;color:rgba(23,22,18,.62)}
+.success-note{color:#2c6841}
+.evidence-form{display:grid;gap:12px;margin:16px 0}
+.evidence-form label{display:grid;gap:6px;font-size:11px;font-weight:750}
+.evidence-form input,.evidence-form textarea{width:100%;padding:11px 12px;background:#fff;border:1px solid var(--line);font:12px inherit;color:var(--ink)}
+.evidence-form textarea{min-height:74px;resize:vertical}
+.evidence-section{margin-top:42px;max-width:760px}
+.evidence-section h2{font-size:27px;letter-spacing:-.04em;margin:12px 0 18px}
+.evidence-card{padding:18px 20px;margin:12px 0;background:var(--paper);border:1px solid var(--line)}
+.evidence-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.evidence-card-head>div{display:grid;gap:4px;font-size:12px}.evidence-card-head small{font-size:10px;color:rgba(23,22,18,.5)}
+.evidence-card>p{font-size:12px;line-height:1.55;color:rgba(23,22,18,.7);margin:12px 0}
+.evidence-card>a{font-size:11px;font-weight:800;text-decoration:underline}
+.evidence-votes{display:flex;gap:12px;margin-top:14px;font-size:10px;color:rgba(23,22,18,.55)}
+.review-actions{display:flex;gap:8px;margin-top:14px}
+.review-actions button{padding:8px 14px;border:1px solid var(--ink);background:transparent;font-size:10px;font-weight:800;cursor:pointer}
+.review-actions button:first-child{background:var(--yellow)}
+.review-actions button:disabled{opacity:.5;cursor:wait}
+@media(max-width:760px){.evidence-card{padding:15px}.faucet-links{gap:10px}}
