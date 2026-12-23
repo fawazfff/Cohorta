@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    if (!(await withinRateLimit(request, "", "wallet_verify", 10, 3600))) {
+    if (!(await withinRateLimit(request, "", "wallet_verify", 30, 3600))) {
       return NextResponse.json({ error: "Too many wallet verification attempts. Wait before trying again." }, { status: 429 });
     }
     const body = await request.json();
