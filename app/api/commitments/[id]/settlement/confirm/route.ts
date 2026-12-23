@@ -81,7 +81,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const unresolvedEvidence = Number(unresolvedRows[0]?.count ?? 0);
     const refunded = state[0] === true;
     const cancelled = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_cancelled", [user.wallet_address]);
-    const emergencyRefunded = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_emergency_refunded", [user.wallet_address]);
+    const emergencyRefunded = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_emergency_refunded");
     if (commitment.creator_id !== user.id && !emergencyRefunded) {
       return NextResponse.json({ error: "Only the organiser can confirm this settlement." }, { status: 403 });
     }
