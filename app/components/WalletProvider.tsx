@@ -108,6 +108,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
+
+export async function getWalletSigner(address: string) {
+  const { kit, networkPassphrase } = await getKit();
+  return {
+    signTransaction: async (xdr: string) => {
+      const result = await kit.signTransaction(xdr, { address, networkPassphrase });
+      if (!result.signedTxXdr) throw new Error("The wallet did not return a signed transaction.");
+      return result.signedTxXdr;
+    },
+  };
+}
+
 export function useWallet() {
   const context = useContext(WalletContext);
   if (!context) throw new Error("useWallet must be used inside WalletProvider");
