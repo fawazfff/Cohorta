@@ -2,13 +2,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet, getWalletSigner } from "./WalletProvider";
-import {
-  deployCommitmentEscrow,
-  registerMembersEscrow,
-  depositIntoEscrow,
-  ensureUsdcTrustline,
-  settleEscrow,
-} from "@/lib/stellar-actions";
 
 type Detail = {
   id: string; title: string; description: string; deadline: string; deposit_amount: string;
@@ -18,7 +11,7 @@ type Detail = {
   settlement_tx_hash: string | null; token_contract: string;
 };
 type Member = {
-  id: string; user_id: string; wallet_address: string; display_name: string; role: string; deposit_status: string;
+  id: string; user_id: string; wallet_address: string | null; display_name: string; role: string; deposit_status: string;
   deposit_tx_hash: string | null; completion_status: string;
 };
 type Evidence = {
@@ -34,6 +27,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [members, setMembers] = useState<Member[]>([]);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [registered, setRegistered] = useState(false);
+  const [registrationTxHash, setRegistrationTxHash] = useState<string | null>(null);
   const [pendingContract, setPendingContract] = useState<{ contractId: string; txHash: string } | null>(null);
   const [pendingDepositHash, setPendingDepositHash] = useState<string | null>(null);
   const [pendingSettlementHash, setPendingSettlementHash] = useState<string | null>(null);
@@ -54,6 +49,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     setMembers(data.members ?? []);
     setEvidence(data.evidence ?? []);
     setPayouts(data.payouts ?? []);
+    setRegistered(data.registrationStatus === true);
     setCurrentUser(data.currentUser ?? null);
   }, [detailUrl]);
 
@@ -69,6 +65,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         setMembers(data.members ?? []);
         setEvidence(data.evidence ?? []);
         setPayouts(data.payouts ?? []);
+        setRegistered(data.registrationStatus === true);
         setCurrentUser(data.currentUser ?? null);
       })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "Could not load commitment."); })
@@ -131,6 +128,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     try {
       const { deployCommitmentEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
+      const { deployCommitmentEscrow } = await import("@/lib/stellar-actions");
       const deployed = await deployCommitmentEscrow({
         signer,
         tokenContract: item.token_contract,
@@ -169,6 +167,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       const { ensureUsdcTrustline, depositIntoEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
+      const { ensureUsdcTrustline, depositIntoEscrow } = await import("@/lib/stellar-actions");
       const trustline = await ensureUsdcTrustline(address, signer);
       if (trustline.created) {
         setMessage("USDC trustline created. Get Testnet USDC from the Circle faucet, then return and deposit.");
@@ -217,6 +216,23 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     finally { setBusy(""); }
   }
 
+  async function registerGroupWallets() {
+    if (!address || !item?.contract_id) return;
+    setBusy("register"); setError(""); setMessage("");
+    try {
+      const walletAddresses = members.map(member => member.wallet_address).filter((value): value is string => Boolean(value));
+      if (walletAddresses.length < 2) throw new Error("Invite at least one other member before registering the group.");
+      const { registerMembersEscrow } = await import("@/lib/stellar-actions");
+      const signer = await getWalletSigner(address);
+      const txHash = await registerMembersEscrow(item.contract_id, signer, walletAddresses);
+      setRegistrationTxHash(txHash);
+      setMessage("Joined wallets registered on Stellar Testnet. Members can now deposit.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not register joined wallets.");
+    } finally { setBusy(""); }
+  }
+
   async function confirmSettlement(txHash: string) {
     const response = await fetch("/api/commitments/" + id + "/settlement/confirm", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -242,6 +258,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       if (!prepareResponse.ok) throw new Error(prepared.error || "Could not prepare settlement.");
       const { settleEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
+      const { settleEscrow } = await import("@/lib/stellar-actions");
       const txHash = await settleEscrow(item.contract_id, signer, prepared.winners);
       setPendingSettlementHash(txHash);
       await confirmSettlement(txHash);
@@ -283,8 +300,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <span className="micro-label">YOUR NEXT STEP</span>
           {!myMember ? <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ↗":"Connect wallet to join ↗"}</button></> :
           <><h3>{settled?"This commitment is settled.":"You're in this group."}</h3><p>{item.status==="refunded"?"Your deposit was refunded.":item.status==="completed"&&myMember.deposit_status==="forfeited"?"Your deposit was forfeited under the agreed rules.":item.status==="completed"&&myMember.completion_status==="approved"?"Your deposit and reward share were settled.":myMember.deposit_status==="confirmed"?"Your deposit is confirmed on Stellar Testnet.":myMember.deposit_status==="pending"?"Your place is saved. Complete the deposit when escrow is ready.":"Your deposit status: "+myMember.deposit_status+"."}</p>
-          {myMember.deposit_status==="pending"&&item.contract_id&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":pendingDepositHash?"Confirm pending deposit ↗":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC ↗"}</button>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&registered&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":pendingDepositHash?"Confirm pending deposit ↗":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC ↗"}</button>}
           {myMember.deposit_status==="pending"&&!item.contract_id&&!settled&&<p className="muted-note">Waiting for the organiser to deploy escrow.</p>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&!registered&&!isCreator&&!settled&&<p className="muted-note">Waiting for the organiser to register joined wallets on the escrow contract.</p>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&!registered&&isCreator&&!settled&&<p className="muted-note">Register joined wallets before other members can deposit.</p>}
           {myMember.deposit_status==="confirmed"&&!settled&&Date.now()<=deadlineTime&&<form className="evidence-form" onSubmit={submitEvidence}><label>Evidence link<input type="url" required value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Short note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="What does this show?"/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Submitting…":"Submit evidence ↗"}</button></form>}
           {myMember.completion_status==="submitted"&&<p className="muted-note">Evidence submitted. It will be reviewed after the deadline.</p>}
           {myMember.completion_status==="approved"&&<p className="success-note">Your completion was approved.</p>}
@@ -296,6 +315,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM ↗</a></div>}
           {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ↗"}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
           {isCreator&&item.contract_id&&!settled&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":pendingSettlementHash?"Confirm settlement ↗":"Settle commitment ↗"}</button>}
+          {registrationTxHash&&<div className="contract-status"><a href={"https://stellar.expert/explorer/testnet/tx/"+registrationTxHash} target="_blank" rel="noreferrer">Wallet registration receipt ↗</a></div>}
           {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM ↗</a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC ↗</a></div>}
           {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}
           <div className="safety-note"><span>⌑</span><p>Every participant connects their own wallet. Never share a secret key. All transactions are on Stellar Testnet and have no real-world value.</p></div>
