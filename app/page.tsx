@@ -15,19 +15,19 @@ export default function Home() {
           <Link className="ghost-button" href="/how-it-works">See how it works</Link>
         </div>
         <div className="trust-row"><span>Built on</span><strong>STELLAR</strong><b>×</b><strong>SOROBAN</strong></div>
-        <div className="hero-buddy"><div className="cohort-buddy"><span>c.</span></div><div><b>Cohorta</b><small>Better when you show up together.</small></div></div>
+        <div className="hero-buddy"><div className="cohort-buddy"><Image src="/cohorta-mark.svg" alt="" width={42} height={42}/></div><div><b>Cohorta</b><small>Better when you show up together.</small></div></div>
       </div>
       <div className="hero-stage" aria-label="Cohorta commitment preview">
-        <Image className="hero-photo" src="https://unsplash.com/photos/three-people-out-for-a-run-together-Z0xJwm549Ss/download?force=true&w=1600" alt="Friends running together outdoors" width={1000} height={1200} priority/>
+        <Image className="hero-photo" src="https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=1600&q=85" alt="Friends running together outdoors" width={1000} height={1200} sizes="(max-width: 850px) 100vw, 50vw" priority/>
         <article className="gift-card cohort-gift">
           <div className="gift-topline"><span>Cohorta</span><span className="gift-stamp">TESTNET</span></div>
           <div className="gift-amount"><small>USDC</small>06</div>
           <p>Show up. Earn together.</p><div className="gift-divider"/>
-          <div className="gift-place"><span>✳</span><div><b>Morning miles club</b><small>3 people · 2 USDC each</small></div></div>
+          <div className="gift-place"><span>01</span><div><b>Morning miles club</b><small>3 people · 2 USDC each</small></div></div>
         </article>
-        <span className="float-chip chip-one">Keep each other going ✓</span>
+        <span className="float-chip chip-one">Keep each other going</span>
         <span className="float-chip chip-two">A goal shared by everyone</span>
-        <a className="photo-credit" href="https://unsplash.com/photos/three-people-out-for-a-run-together-Z0xJwm549Ss" target="_blank" rel="noreferrer">Photo source ↗</a>
+        
       </div>
     </section>
     <section className="home-explainer" id="how"><div className="shell">
@@ -40,17 +40,17 @@ export default function Home() {
       <section className="flynet-proof cohort-proof">
         <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The Soroban contract enforces the agreed settlement and pays successful members automatically.</p></div>
         <div className="proof-list">
-          <Link href="/start">✓ One commitment, one shared agreement <b>→</b></Link>
-          <Link href="/how-it-works">✓ Evidence and peer review <b>→</b></Link>
-          <Link href="/how-it-works">✓ Transparent testnet transactions <b>→</b></Link>
-          <Link href="/how-it-works">✓ Deposits returned to successful members <b>→</b></Link>
+          <Link href="/start">One commitment, one shared agreement <b>→</b></Link>
+          <Link href="/how-it-works">Evidence and peer review <b>→</b></Link>
+          <Link href="/how-it-works">Transparent testnet transactions <b>→</b></Link>
+          <Link href="/how-it-works">Deposits returned to successful members <b>→</b></Link>
         </div>
       </section>
       <div className="truth-strip"><strong>Testnet only:</strong><span>Deposits open after the minimum group size joins and the organiser registers wallets on the verified Soroban escrow. Do not send real funds.</span></div>
       <div className="home-cta"><div><span className="eyebrow">START WITH YOUR PEOPLE</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/explore">Explore groups <span>→</span></Link></div>
     </div></section>
     <footer className="footer shell">
-      <Link className="brand" href="/"><Image src="/favicon.svg" alt="" width={32} height={32} className="brand-logo"/><span>Cohorta</span></Link>
+      <Link className="brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><span>Cohorta</span></Link>
       <div className="footer-links"><Link href="/how-it-works">How it works</Link><Link href="/dashboard">Workspace</Link><Link href="/start">Start a commitment</Link></div>
       <p>Commit together. Show up. Earn together.</p>
     </footer>
