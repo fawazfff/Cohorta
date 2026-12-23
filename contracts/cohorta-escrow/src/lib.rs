@@ -42,6 +42,12 @@ enum DataKey {
 }
 
 #[contractevent]
+pub struct EscrowDeposited {
+    #[topic]
+    pub participant: Address,
+}
+
+#[contractevent]
 pub struct EscrowRefunded {
     pub participants: u32,
 }
@@ -140,6 +146,7 @@ impl CohortaEscrow {
         // Keep the config live after the deposit window and review period.
         env.storage().instance().set(&DataKey::Config, &config);
         env.storage().instance().extend_ttl(100, 5_000_000);
+        EscrowDeposited { participant }.publish(&env);
         Ok(())
     }
 
@@ -239,6 +246,26 @@ impl CohortaEscrow {
         env.storage().instance().set(&DataKey::Config, &config);
         EscrowCancelled { participants: participants.len() }.publish(&env);
         Ok(())
+    }
+
+    pub fn is_deposited(env: Env, participant: Address) -> bool {
+        env.storage().persistent().has(&DataKey::Deposited(participant))
+    }
+
+    pub fn config_summary(
+        env: Env,
+    ) -> (Address, Address, i128, u64, u64, u32, u32, bool) {
+        let config = Self::config(&env).unwrap();
+        (
+            config.admin,
+            config.token,
+            config.deposit_amount,
+            config.deadline,
+            config.review_period_secs,
+            config.min_participants,
+            config.max_participants,
+            config.settled,
+        )
     }
 
     pub fn summary(env: Env) -> (u32, u32, bool, u64) {
