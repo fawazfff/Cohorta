@@ -35,6 +35,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [pendingContract, setPendingContract] = useState<{ contractId: string; txHash: string } | null>(null);
   const [pendingDepositHash, setPendingDepositHash] = useState<string | null>(null);
   const [pendingSettlementHash, setPendingSettlementHash] = useState<string | null>(null);
+  const [pendingCancelHash, setPendingCancelHash] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -46,7 +47,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const detailUrl = "/api/commitments/" + id + (inviteCode ? "?code=" + encodeURIComponent(inviteCode) : "");
   const pendingStorageKey = "cohorta:pending:" + id + ":" + (address ?? "wallet");
 
-  function persistPending(kind: "contract" | "deposit" | "settlement", value: unknown) {
+  function persistPending(kind: "contract" | "deposit" | "settlement" | "cancel", value: unknown) {
     try {
       const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
       saved[kind] = value;
@@ -56,7 +57,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     }
   }
 
-  function clearPending(kind: "contract" | "deposit" | "settlement") {
+  function clearPending(kind: "contract" | "deposit" | "settlement" | "cancel") {
     try {
       const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
       delete saved[kind];
@@ -79,6 +80,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       if (typeof saved.deposit === "string" && /^[0-9a-f]{64}$/i.test(saved.deposit)) setPendingDepositHash(saved.deposit);
       if (typeof saved.settlement === "string" && /^[0-9a-f]{64}$/i.test(saved.settlement)) setPendingSettlementHash(saved.settlement);
+      if (typeof saved.cancel === "string" && /^[0-9a-f]{64}$/i.test(saved.cancel)) setPendingCancelHash(saved.cancel);
     } catch {
       // Ignore malformed local recovery data and let the normal flow continue.
     }
@@ -308,7 +310,9 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Settlement could not be confirmed.");
     setPendingSettlementHash(null);
+    setPendingCancelHash(null);
     clearPending("settlement");
+    clearPending("cancel");
     setMessage(data.refunded ? "The pool was refunded according to the group rules." : "The pool was settled. Successful members received their deposits and reward shares.");
     await refresh();
   }
@@ -349,16 +353,16 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     if (!address || !item?.contract_id) return;
     setBusy("cancel"); setError(""); setMessage("");
     try {
-      if (pendingSettlementHash) {
-        await confirmSettlement(pendingSettlementHash);
+      if (pendingCancelHash) {
+        await confirmSettlement(pendingCancelHash);
         return;
       }
       if (!window.confirm("Cancel this commitment? Every deposited member will receive their full deposit back. This cannot be undone.")) return;
       const { cancelEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
       const txHash = await cancelEscrow(item.contract_id, signer);
-      setPendingSettlementHash(txHash);
-      persistPending("settlement", txHash);
+      setPendingCancelHash(txHash);
+      persistPending("cancel", txHash);
       await confirmSettlement(txHash);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not cancel this commitment.");
