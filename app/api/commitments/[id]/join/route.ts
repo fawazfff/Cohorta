@@ -31,10 +31,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (commitment.visibility === "invite_only") {
       if (!/^[a-f0-9]{32}$/i.test(inviteCode)) return NextResponse.json({ error: "This private commitment needs your personal invitation link." }, { status: 403 });
       const redeemed = await sql.query(
-        "UPDATE commitment_invites SET used_count = used_count + 1 WHERE invite_code = $1 AND commitment_id = $2::uuid AND used_count < max_uses AND (expires_at IS NULL OR expires_at > now()) AND (invited_wallet_address IS NULL OR invited_wallet_address = $3) RETURNING id::text",
-        [inviteCode, id, user.wallet_address],
+        "WITH redeemed AS (UPDATE commitment_invites ci SET used_count = ci.used_count + 1 FROM commitments c WHERE ci.invite_code = $1 AND ci.commitment_id = $2::uuid AND c.id = ci.commitment_id AND c.visibility = 'invite_only' AND c.status IN ('open','locked') AND c.deadline > now() AND ci.used_count < ci.max_uses AND (ci.expires_at IS NULL OR ci.expires_at > now()) AND (ci.invited_wallet_address IS NULL OR ci.invited_wallet_address = $3) AND NOT EXISTS (SELECT 1 FROM commitment_members existing WHERE existing.commitment_id = $2::uuid AND existing.user_id = $4::uuid) AND (SELECT COUNT(*) FROM commitment_members current_members WHERE current_members.commitment_id = $2::uuid) < c.max_participants RETURNING ci.id), inserted AS (INSERT INTO commitment_members (commitment_id, user_id, role, deposit_status) SELECT $2::uuid, $4::uuid, 'participant', 'pending' FROM redeemed ON CONFLICT (commitment_id, user_id) DO NOTHING RETURNING id::text), event AS (INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) SELECT $2::uuid, $4::uuid, 'member.joined', '{\"depositStatus\":\"pending\",\"invitationUsed\":true}'::jsonb FROM inserted RETURNING id) SELECT id FROM inserted",
+        [inviteCode, id, user.wallet_address, user.id],
       );
-      if (!redeemed.length) return NextResponse.json({ error: "This invitation is invalid, expired, already used, or belongs to another wallet." }, { status: 403 });
+      if (!redeemed.length) return NextResponse.json({ error: "This invitation is invalid, expired, already used, belongs to another wallet, or the group is full." }, { status: 403 });
+      return NextResponse.json({ ok: true, depositStatus: "pending", message: "You joined the group. Your place is pending a Testnet deposit." }, { status: 201 });
     } else if (inviteCode && inviteCode !== commitment.invite_code) {
       return NextResponse.json({ error: "This invitation does not match the group." }, { status: 403 });
     }
