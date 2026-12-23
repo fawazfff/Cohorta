@@ -6,6 +6,12 @@ import {
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const CHALLENGE_KEY = "cohorta-auth";
 
+function challengeMemo(nonce: string): string {
+  // Stellar text memos are limited to 28 bytes. Keep a collision-resistant
+  // 26-hex-character nonce prefix plus a two-byte marker.
+  return "C:" + nonce.slice(0, 26);
+}
+
 export function isStellarPublicKey(address: string): boolean {
   return StrKey.isValidEd25519PublicKey(address);
 }
@@ -23,7 +29,7 @@ export async function makeWalletChallenge(address: string, nonce: string): Promi
     fee: BASE_FEE,
     networkPassphrase: Networks.TESTNET,
   })
-    .addMemo(Memo.text("Cohorta login:" + nonce))
+    .addMemo(Memo.text(challengeMemo(nonce)))
     .addOperation(Operation.manageData({ name: CHALLENGE_KEY, value: nonce }))
     .setTimeout(300)
     .build();
@@ -43,7 +49,7 @@ export function verifyWalletChallenge(address: string, nonce: string, signedXdr:
     if (!(transaction instanceof Transaction)) return false;
     if (transaction.source !== address || transaction.signatures.length !== 1) return false;
     if (transaction.timeBounds?.maxTime && Number(transaction.timeBounds.maxTime) < Date.now() / 1000) return false;
-    if (transaction.memo.type !== "text" || bytesToText(transaction.memo.value) !== "Cohorta login:" + nonce) return false;
+    if (transaction.memo.type !== "text" || bytesToText(transaction.memo.value) !== challengeMemo(nonce)) return false;
     if (transaction.operations.length !== 1) return false;
     const op = transaction.operations[0] as { type?: string; name?: string; value?: unknown };
     if (op.type !== "manageData" || op.name !== CHALLENGE_KEY || bytesToText(op.value) !== nonce) return false;
