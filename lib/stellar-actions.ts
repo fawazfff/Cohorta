@@ -9,7 +9,7 @@ import {
   TransactionBuilder,
   rpc,
 } from "@stellar/stellar-sdk";
-import { AssembledTransaction, Client } from "@stellar/stellar-sdk/contract";
+import { AssembledTransaction, Client, NULL_ACCOUNT } from "@stellar/stellar-sdk/contract";
 import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
 
 export type WalletSigner = {
@@ -101,7 +101,7 @@ export async function deployCommitmentEscrow(input: {
     const upload = await AssembledTransaction.buildWithOp(
       Operation.uploadContractWasm({ wasm }),
       {
-        contractId: input.tokenContract,
+        contractId: NULL_ACCOUNT,
         method: "upload_contract_wasm",
         args: [],
         parseResultXdr: () => null,
@@ -135,7 +135,6 @@ export async function deployCommitmentEscrow(input: {
       networkPassphrase: NETWORK,
       publicKey: input.signer.address,
       signTransaction: input.signer,
-      simulate: false,
       timeoutInSeconds: 120,
     },
   );
