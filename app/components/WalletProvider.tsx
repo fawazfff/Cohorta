@@ -122,6 +122,15 @@ export async function getWalletSigner(address: string) {
       if (!result.signedTxXdr) throw new Error("The wallet did not return a signed transaction.");
       return { signedTxXdr: result.signedTxXdr, signerAddress: result.signerAddress };
     },
+    signAuthEntry: async (authEntry: string, options?: { address?: string; networkPassphrase?: string }) => {
+      const result = await kit.signAuthEntry(authEntry, {
+        ...options,
+        address,
+        networkPassphrase,
+      });
+      if (!result.signedAuthEntry) throw new Error("The wallet did not sign the Soroban authorization request.");
+      return { signedAuthEntry: result.signedAuthEntry, signerAddress: result.signerAddress };
+    },
   };
 }
 
