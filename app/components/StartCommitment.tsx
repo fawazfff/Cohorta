@@ -25,8 +25,10 @@ export default function StartCommitment() {
       const response=await fetch("/api/commitments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,description,depositAmount:amount,maxParticipants:max,minParticipants:min,deadline:new Date(deadline+"T23:59:59").toISOString(),visibility,verificationMethod:verification})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Could not create commitment.");
-      const inviteUrl=window.location.origin+result.inviteUrl;
-      try{await navigator.clipboard.writeText(inviteUrl)}catch{}
+      if(visibility==="link"){
+        const inviteUrl=window.location.origin+result.inviteUrl;
+        try{await navigator.clipboard.writeText(inviteUrl)}catch{}
+      }
       router.push("/commitments/"+result.commitmentId+"?created=1");
     }catch(cause){setError(cause instanceof Error?cause.message:"Could not create commitment.");}
     finally{setSaving(false);}
