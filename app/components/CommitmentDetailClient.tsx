@@ -7,7 +7,7 @@ import { useWallet, getWalletSigner } from "./WalletProvider";
 type Detail = {
   id: string; title: string; description: string; deadline: string; deposit_amount: string;
   max_participants: number; min_participants: number; visibility: string; verification_method: string;
-  review_period_hours: number; status: string; invite_code: string; member_count: number; funded_count: number;
+  review_period_hours: number; status: string; invite_code: string | null; member_count: number; funded_count: number;
   joined: boolean; creator_id: string; contract_id: string | null; contract_deploy_tx_hash: string | null;
   settlement_tx_hash: string | null; token_contract: string;
 };
