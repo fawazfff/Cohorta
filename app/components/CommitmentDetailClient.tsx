@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet, getWalletSigner } from "./WalletProvider";
 import {
   deployCommitmentEscrow,
+  registerMembersEscrow,
   depositIntoEscrow,
   ensureUsdcTrustline,
   settleEscrow,
@@ -17,7 +18,7 @@ type Detail = {
   settlement_tx_hash: string | null; token_contract: string;
 };
 type Member = {
-  id: string; user_id: string; display_name: string; role: string; deposit_status: string;
+  id: string; user_id: string; wallet_address: string; display_name: string; role: string; deposit_status: string;
   deposit_tx_hash: string | null; completion_status: string;
 };
 type Evidence = {
@@ -119,6 +120,21 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Escrow deployment failed.");
       setMessage("");
+    } finally { setBusy(""); }
+  }
+
+  async function registerGroupWallets() {
+    if (!address || !item?.contract_id) return;
+    setBusy("register"); setError(""); setMessage("");
+    try {
+      const signer = await getWalletSigner(address);
+      const wallets = members.map(member => member.wallet_address).filter(Boolean);
+      if (!wallets.length) throw new Error("No joined wallets are available to register yet.");
+      const txHash = await registerMembersEscrow(item.contract_id, signer, wallets);
+      setMessage("Group wallets registered on Testnet. View transaction: " + txHash);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not register group wallets.");
     } finally { setBusy(""); }
   }
 
@@ -246,6 +262,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           </>}
           {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow ↗"}</button>}
           {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM ↗</a></div>}
+          {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ↗"}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
           {isCreator&&item.contract_id&&!settled&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":"Settle commitment ↗"}</button>}
           {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM ↗</a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC ↗</a></div>}
           {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}

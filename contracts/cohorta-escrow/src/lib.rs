@@ -18,6 +18,7 @@ pub enum EscrowError {
     SettlementTooEarly = 8,
     UnknownParticipant = 9,
     DuplicateWinner = 10,
+    NotRegistered = 11,
 }
 
 #[contracttype]
@@ -39,6 +40,7 @@ enum DataKey {
     Config,
     Participants,
     Deposited(Address),
+    RegisteredMembers,
     Winners,
     Refunded,
 }
@@ -64,6 +66,11 @@ pub struct EscrowCancelled {
     pub participants: u32,
 }
 
+#[contractevent]
+pub struct EscrowMembersRegistered {
+    pub count: u32,
+}
+
 #[contract]
 pub struct CohortaEscrow;
 
@@ -81,17 +88,21 @@ impl CohortaEscrow {
         min_participants: u32,
         max_participants: u32,
     ) {
+        let now = env.ledger().timestamp();
         if deposit_amount <= 0
             || min_participants < 2
             || max_participants < min_participants
             || max_participants > 20
             || review_period_secs == 0
+            || review_period_secs > 7_u64 * 24 * 60 * 60
+            || deadline <= now
+            || deadline > now.saturating_add(90_u64 * 24 * 60 * 60)
         {
             panic_with_error!(&env, EscrowError::InvalidConfiguration);
         }
 
         let config = EscrowConfig {
-            admin,
+            admin: admin.clone(),
             token: token_address,
             deposit_amount,
             deadline,
@@ -106,18 +117,80 @@ impl CohortaEscrow {
             .set(&DataKey::Participants, &Vec::<Address>::new(&env));
         env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
         env.storage().instance().set(&DataKey::Refunded, &false);
-        env.storage().instance().extend_ttl(100, 5_000_000);
+        let mut registered = Vec::new(&env);
+        registered.push_back(admin);
+        env.storage().instance().set(&DataKey::RegisteredMembers, &registered);
+        Self::extend_instance_ttl(&env);
+    }
+
+    /// The organiser registers joined wallets before they can deposit.
+    /// Re-registering an existing wallet is safe and does not consume another slot.
+    pub fn register_members(
+        env: Env,
+        admin: Address,
+        members: Vec<Address>,
+    ) -> Result<u32, EscrowError> {
+        admin.require_auth();
+        Self::extend_instance_ttl(&env);
+        let config = Self::config(&env)?;
+        if admin != config.admin {
+            return Err(EscrowError::NotAuthorized);
+        }
+        if config.settled {
+            return Err(EscrowError::AlreadySettled);
+        }
+        if env.ledger().timestamp() > config.deadline {
+            return Err(EscrowError::DepositWindowClosed);
+        }
+
+        let mut registered: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::RegisteredMembers)
+            .unwrap_or(Vec::new(&env));
+        let mut added = 0_u32;
+        for member in members.iter() {
+            if !registered.contains(&member) {
+                if registered.len() >= config.max_participants {
+                    return Err(EscrowError::GroupFull);
+                }
+                registered.push_back(member);
+                added += 1;
+            }
+        }
+        env.storage().instance().set(&DataKey::RegisteredMembers, &registered);
+        Self::extend_instance_ttl(&env);
+        EscrowMembersRegistered { count: added }.publish(&env);
+        Ok(added)
+    }
+
+    pub fn is_registered(env: Env, participant: Address) -> bool {
+        let registered: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::RegisteredMembers)
+            .unwrap_or(Vec::new(&env));
+        registered.contains(&participant)
     }
 
     /// A participant authorises an exact USDC deposit into this escrow.
     pub fn deposit(env: Env, participant: Address) -> Result<(), EscrowError> {
         participant.require_auth();
+        Self::extend_instance_ttl(&env);
         let config = Self::config(&env)?;
         if config.settled {
             return Err(EscrowError::AlreadySettled);
         }
         if env.ledger().timestamp() > config.deadline {
             return Err(EscrowError::DepositWindowClosed);
+        }
+        let registered: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::RegisteredMembers)
+            .unwrap_or(Vec::new(&env));
+        if !registered.contains(&participant) {
+            return Err(EscrowError::NotRegistered);
         }
 
         let key = DataKey::Deposited(participant.clone());
@@ -145,11 +218,11 @@ impl CohortaEscrow {
         env.storage()
             .instance()
             .set(&DataKey::Participants, &participants);
-        env.storage().persistent().extend_ttl(&key, 100, 5_000_000);
+        Self::extend_persistent_ttl(&env, &key);
 
         // Keep the config live after the deposit window and review period.
         env.storage().instance().set(&DataKey::Config, &config);
-        env.storage().instance().extend_ttl(100, 5_000_000);
+        Self::extend_instance_ttl(&env);
         EscrowDeposited { participant }.publish(&env);
         Ok(())
     }
@@ -165,6 +238,7 @@ impl CohortaEscrow {
         successful: Vec<Address>,
     ) -> Result<u32, EscrowError> {
         admin.require_auth();
+        Self::extend_instance_ttl(&env);
         let mut config = Self::config(&env)?;
         if admin != config.admin {
             return Err(EscrowError::NotAuthorized);
@@ -233,6 +307,7 @@ impl CohortaEscrow {
     /// returned; this function cannot be called after the deadline.
     pub fn cancel(env: Env, admin: Address) -> Result<(), EscrowError> {
         admin.require_auth();
+        Self::extend_instance_ttl(&env);
         let mut config = Self::config(&env)?;
         if admin != config.admin {
             return Err(EscrowError::NotAuthorized);
@@ -307,6 +382,16 @@ impl CohortaEscrow {
         )
     }
 
+    fn extend_instance_ttl(env: &Env) {
+        let max_ttl = env.storage().max_ttl();
+        env.storage().instance().extend_ttl(max_ttl / 2, max_ttl);
+    }
+
+    fn extend_persistent_ttl(env: &Env, key: &DataKey) {
+        let max_ttl = env.storage().max_ttl();
+        env.storage().persistent().extend_ttl(key, max_ttl / 2, max_ttl);
+    }
+
     fn config(env: &Env) -> Result<EscrowConfig, EscrowError> {
         env.storage()
             .instance()
@@ -359,6 +444,11 @@ mod test {
                 &max_participants,
             ),
         );
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.register_members(
+            &admin,
+            &soroban_sdk::vec![&env, alice.clone(), bob.clone(), carol.clone()],
+        );
         (env, admin, alice, bob, carol, token_address, contract_id)
     }
 
@@ -378,6 +468,22 @@ mod test {
         assert_eq!(token.balance(&bob), 1_050);
         assert_eq!(token.balance(&carol), 900);
         assert_eq!(client.summary(), (3, 2, true, 10));
+    }
+
+    #[test]
+    fn unregistered_wallet_cannot_deposit() {
+        let (env, admin, _alice, _bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        let outsider = Address::generate(&env);
+        let token = StellarAssetClient::new(&env, &token_address);
+        token.mint(&outsider, &1_000);
+
+        let attempt = client.try_deposit(&outsider);
+        assert!(matches!(attempt, Ok(Err(EscrowError::NotRegistered))));
+
+        client.register_members(&admin, &soroban_sdk::vec![&env, outsider.clone()]);
+        client.deposit(&outsider);
+        assert_eq!(token.balance(&outsider), 900);
     }
 
     #[test]

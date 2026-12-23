@@ -19,7 +19,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     }
     const members = await getDb().query(
-      "SELECT m.id::text, m.user_id::text, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
+      "SELECT m.id::text, m.user_id::text, u.wallet_address, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
       [id],
     );
     const evidence = user ? await getDb().query(

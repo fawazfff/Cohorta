@@ -130,7 +130,6 @@ export async function deployCommitmentEscrow(input: {
       networkPassphrase: NETWORK,
       publicKey: input.signer.address,
       signTransaction: input.signer,
-      simulate: false,
       timeoutInSeconds: 120,
     },
   );
@@ -152,6 +151,23 @@ export async function depositIntoEscrow(contractId: string, signer: WalletSigner
   });
   const transaction = await Client.invoke(client, "deposit", {
     participant: new Address(signer.address),
+  });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
+
+export async function registerMembersEscrow(contractId: string, signer: WalletSigner, members: string[]) {
+  const client = await Client.from({
+    contractId,
+    rpcUrl: RPC_URL,
+    networkPassphrase: NETWORK,
+    publicKey: signer.address,
+    signTransaction: signer,
+  });
+  const transaction = await Client.invoke(client, "register_members", {
+    admin: new Address(signer.address),
+    members: members.map(member => new Address(member)),
   });
   const sent = await transaction.signAndSend();
   unwrapContractResult(sent.result);
