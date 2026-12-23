@@ -2096,3 +2096,9 @@ button:disabled { cursor: not-allowed; }
 .truth-strip strong{white-space:nowrap}
 .home-cta{margin:50px 0 30px}
 @media(max-width:760px){.page-shell{width:calc(100% - 28px)}.page-header{height:70px}.form-page-intro{padding:48px 0 22px}.form-page-intro p{font-size:15px}.detail-grid{grid-template-columns:1fr}.detail-heading{display:block}.detail-heading>.commit-status{display:inline-flex;margin-top:8px}.detail-main-card,.detail-side-card{padding:20px}.how-steps{grid-template-columns:1fr}.how-steps article{min-height:auto;padding:22px}.standalone-form{padding:22px}.page-header>div{gap:10px}.truth-strip{display:block}.truth-strip strong{display:block;margin-bottom:4px}.wallet-gate-page>.app-brand{left:20px;top:20px}}
+
+.hero-photo{position:absolute;inset:22px 12px 22px 12px;width:calc(100% - 24px);height:calc(100% - 44px);object-fit:cover;object-position:center 42%;border:1px solid var(--ink);box-shadow:12px 12px 0 var(--yellow);z-index:-3}
+.hero-stage:after{content:"";position:absolute;inset:22px 12px 22px 12px;background:linear-gradient(180deg,rgba(23,22,18,.02) 35%,rgba(23,22,18,.5));z-index:-2;pointer-events:none}
+.photo-credit{position:absolute;right:22px;bottom:32px;color:white;font-size:9px;text-decoration:underline;z-index:4}
+.hero-stage .cohort-gift{z-index:2;transform:rotate(-4deg);backdrop-filter:blur(5px)}
+@media(max-width:760px){.hero-photo{inset:14px 8px;width:calc(100% - 16px);height:calc(100% - 28px)}.hero-stage:after{inset:14px 8px}.photo-credit{right:14px;bottom:20px}}
