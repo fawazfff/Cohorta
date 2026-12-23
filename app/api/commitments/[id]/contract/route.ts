@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { Networks, rpc } from "@stellar/stellar-sdk";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
@@ -54,8 +54,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const expectedDeadline = BigInt(Math.floor(new Date(commitment.deadline).getTime() / 1000));
     if (
       !Array.isArray(config) || config.length !== 8 ||
-      config[0] !== user.wallet_address ||
-      config[1] !== commitment.token_contract ||
+      String(config[0]) !== user.wallet_address ||
+      String(config[1]) !== commitment.token_contract ||
       BigInt(config[2] as bigint) !== expectedDeposit ||
       BigInt(config[3] as bigint) !== expectedDeadline ||
       BigInt(config[4] as bigint) !== 86_400n ||
