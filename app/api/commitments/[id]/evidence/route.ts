@@ -9,6 +9,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
     const { id } = await context.params;
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json();
     const evidenceUrl = String(body.evidenceUrl ?? "").trim();
     const note = String(body.note ?? "").trim();
@@ -17,6 +18,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (url.protocol !== "https:") return NextResponse.json({ error: "Evidence links must use HTTPS." }, { status: 400 });
     if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
     const sql = getDb();
+    const commitmentRows = await sql.query("SELECT deadline, status FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
+    if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (commitmentRows[0].status !== "open" || new Date(commitmentRows[0].deadline).getTime() < Date.now()) return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
     const members = await sql.query(
       "SELECT id::text FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid AND deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
