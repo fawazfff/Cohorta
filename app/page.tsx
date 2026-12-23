@@ -7,7 +7,7 @@ export default function Home() {
     <CohortaNav />
     <section className="hero shell" id="top">
       <div className="hero-copy">
-        <span className="eyebrow">A SHARED PROMISE. A REAL REASON TO SHOW UP.</span>
+        <span className="eyebrow">GROUP COMMITMENTS ON STELLAR TESTNET.</span>
         <h1>Commit together.<br/><em>Follow through.</em></h1>
         <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Deploy a Testnet escrow for your group and settle the result on Stellar.</p>
         <div className="hero-action-row">
@@ -15,18 +15,18 @@ export default function Home() {
           <Link className="ghost-button" href="/how-it-works">See how it works</Link>
         </div>
         <div className="trust-row"><span>Built on</span><strong>STELLAR</strong><b>×</b><strong>SOROBAN</strong></div>
-        <div className="hero-buddy"><div className="cohort-buddy"><Image src="/cohorta-mark.svg" alt="" width={42} height={42}/></div><div><b>Cohorta</b><small>Better when you show up together.</small></div></div>
+        
       </div>
       <div className="hero-stage" aria-label="Cohorta commitment preview">
-        <Image className="hero-photo" src="/cohorta-hero.jpg" alt="Friends running together outdoors" width={1000} height={1200} sizes="(max-width: 850px) 100vw, 50vw" priority/>
+        <Image className="hero-photo" src="/cohorta-hero.jpg" alt="Runners moving together on an open road" width={1000} height={1200} sizes="(max-width: 850px) 100vw, 50vw" priority/>
         <article className="gift-card cohort-gift">
           <div className="gift-topline"><span>Cohorta</span><span className="gift-stamp">TESTNET</span></div>
           <div className="gift-amount"><small>USDC</small>06</div>
           <p>Show up. Earn together.</p><div className="gift-divider"/>
           <div className="gift-place"><span>01</span><div><b>Morning miles club</b><small>3 people · 2 USDC each</small></div></div>
         </article>
-        <span className="float-chip chip-one">Keep each other going</span>
-        <span className="float-chip chip-two">A goal shared by everyone</span>
+        
+        
         
       </div>
     </section>
