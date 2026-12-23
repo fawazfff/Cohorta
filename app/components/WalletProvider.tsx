@@ -16,8 +16,8 @@ let kitReady = false;
 
 async function getKit() {
   const [{ StellarWalletsKit }, { defaultModules }] = await Promise.all([
-    import("@creit-tech/stellar-wallets-kit/sdk"),
-    import("@creit-tech/stellar-wallets-kit/modules/utils"),
+    import("@creit.tech/stellar-wallets-kit/sdk"),
+    import("@creit.tech/stellar-wallets-kit/modules/utils"),
   ]);
   const { Networks } = await import("@stellar/stellar-sdk");
   if (!kitReady) {
