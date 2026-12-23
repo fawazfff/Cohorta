@@ -607,13 +607,13 @@ mod test {
         client.deposit(&alice);
         client.deposit(&bob);
 
-        env.ledger().set_timestamp(10 + 5 + 7 * 24 * 60 * 60 - 1);
+        env.ledger().set_timestamp(10 + 10 + 7 * 24 * 60 * 60 - 1);
         assert!(matches!(
             client.try_emergency_refund(&caller),
             Err(Ok(EscrowError::SettlementTooEarly))
         ));
 
-        env.ledger().set_timestamp(10 + 5 + 7 * 24 * 60 * 60);
+        env.ledger().set_timestamp(10 + 10 + 7 * 24 * 60 * 60);
         assert_eq!(client.emergency_refund(&caller), 2);
 
         let token = StellarAssetClient::new(&env, &token_address);
