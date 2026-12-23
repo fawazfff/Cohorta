@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
-import { verifyEvidenceObject } from "@/lib/evidence-storage";
+import { verifyEvidenceObject, deleteEvidenceObject } from "@/lib/evidence-storage";
 
 export const runtime = "nodejs";
 
@@ -25,7 +25,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return NextResponse.json({ error: "That evidence upload does not belong to your wallet or this commitment." }, { status: 403 });
       }
       const size = await verifyEvidenceObject(objectKey);
-      if (size < 1 || size > 20 * 1024 * 1024) return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
+      if (size < 1 || size > 20 * 1024 * 1024) {
+        await deleteEvidenceObject(objectKey).catch(() => undefined);
+        return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
+      }
     }
     const note = String(body.note ?? "").trim();
     if (evidenceUrl) {
@@ -63,11 +66,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     } else if (commitmentRows[0].status !== "open" || now > deadline) {
       return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
     }
+    const previousRows = await sql.query("SELECT object_key FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
+    const previousObjectKey = previousRows[0]?.object_key;
     const saved = await sql.query(
       "INSERT INTO evidence_submissions (commitment_id, member_id, evidence_url, object_key, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5) ON CONFLICT (member_id) DO UPDATE SET evidence_url = EXCLUDED.evidence_url, object_key = EXCLUDED.object_key, note = EXCLUDED.note, submitted_at = now(), review_status = 'pending' RETURNING id::text",
       [id, members[0].id, objectKey ? "/api/evidence/" : evidenceUrl, objectKey || null, note],
     );
     if (objectKey) await sql.query("UPDATE evidence_submissions SET evidence_url = $1 WHERE id = $2::uuid", ["/api/evidence/" + saved[0].id, saved[0].id]);
+    if (typeof previousObjectKey === "string" && previousObjectKey && previousObjectKey !== objectKey) {
+      await deleteEvidenceObject(previousObjectKey).catch((cause) => console.warn("old evidence object cleanup failed", cause));
+    }
     await sql.query("UPDATE commitment_members SET completion_status = 'submitted' WHERE id = $1::uuid", [members[0].id]);
     await sql.query(
       "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb)",
