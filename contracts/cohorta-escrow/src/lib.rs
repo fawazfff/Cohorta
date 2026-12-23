@@ -197,7 +197,7 @@ impl CohortaEscrow {
         if config.settled {
             return Err(EscrowError::AlreadySettled);
         }
-        if env.ledger().timestamp() > config.deadline {
+        if env.ledger().timestamp() >= config.deadline {
             return Err(EscrowError::DepositWindowClosed);
         }
         let registered: Vec<Address> = env
