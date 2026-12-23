@@ -1,60 +1,39 @@
-"use client";
-
-import Link from "next/link";
-
-const steps = [
-  { n: "01", title: "Set the terms", copy: "Choose what the group is committing to, the deadline, the stake and how completion will be checked." },
-  { n: "02", title: "Put it in motion", copy: "Invite your people. Everyone joins with their own Stellar wallet and deposits the same agreed amount." },
-  { n: "03", title: "Follow through", copy: "Share evidence, review the outcome together, then let the contract settle the pool." },
-];
-
-function Mark() { return <span className="brand-mark">c<span>.</span></span>; }
+import CohortaNav from "./components/CohortaNav";
 
 export default function Home() {
-  return <main className="marketing">
-    <nav className="site-nav">
-      <Link href="/" className="brand"><Mark /> <span>cohorta</span></Link>
-      <div className="nav-center"><a href="#how">How it works</a><a href="#principles">The agreement</a></div>
-      <div className="nav-actions"><span className="network-label"><i /> Stellar testnet</span><Link className="button button-dark button-small" href="/dashboard">Open app <span>↗</span></Link></div>
-    </nav>
-
-    <section className="hero">
+  return <main>
+    <CohortaNav />
+    <section className="hero shell" id="top">
       <div className="hero-copy">
-        <div className="eyebrow reveal delay-1"><span className="eyebrow-line" /> A little accountability goes a long way</div>
-        <h1 className="hero-title reveal delay-2">Make a promise.<br/><em>Keep it together.</em></h1>
-        <p className="hero-description reveal delay-3">A shared commitment carries a little more weight. Agree on the goal, put USDC behind it, and give everyone a reason to show up.</p>
-        <div className="hero-actions reveal delay-4"><Link className="button button-blue" href="/dashboard">Start a commitment <span>↗</span></Link><a className="text-link" href="#how">See how it works <span>↓</span></a></div>
-        <div className="hero-foot reveal delay-4"><div className="avatar-stack"><i>F</i><i>A</i><i>M</i><b>+2</b></div><span>Better when you do it together.</span></div>
+        <span className="eyebrow">A SHARED PROMISE. A REAL REASON TO SHOW UP.</span>
+        <h1>Commit together.<br/><em>Follow through.</em></h1>
+        <p>Make a clear commitment with your people, put test USDC behind it, and share the reward when everyone does their part.</p>
+        <div className="hero-action-row"><a className="primary-button" href="/dashboard">Start a commitment <span>→</span></a><a className="ghost-button" href="#how">See how it works</a></div>
+        <div className="trust-row"><span>Built on</span><strong>STELLAR</strong><b>×</b><strong>SOROBAN</strong></div>
+        <div className="hero-buddy"><div className="cohort-buddy"><span>c.</span></div><div><b>Cohorta</b><small>Better when you show up together.</small></div></div>
       </div>
-
-      <div className="hero-visual reveal delay-3">
-        <div className="visual-orbit orbit-one" /><div className="visual-orbit orbit-two" />
-        <div className="floating-note note-top"><span className="note-dot green" /><div><b>Commitment locked</b><small>Everyone is in.</small></div><span className="note-check">✓</span></div>
-        <div className="commitment-preview">
-          <div className="preview-top"><div><span className="preview-kicker">A GROUP COMMITMENT</span><h3>Morning miles club</h3></div><span className="status-pill"><i /> In progress</span></div>
-          <p className="preview-sub">Run three mornings a week for the next 30 days.</p>
-          <div className="preview-divider" />
-          <div className="pool-heading"><span>Shared pool</span><span>03 / 05 joined</span></div>
-          <div className="pool-amount"><strong>10.00</strong><span>USDC</span></div>
-          <div className="pool-track"><i /><i /><i /><i className="empty" /><i className="empty" /></div>
-          <div className="preview-members"><div className="member"><i className="member-avatar avatar-blue">F</i><span>Fawaz</span><b>Joined</b></div><div className="member"><i className="member-avatar avatar-peach">A</i><span>Amara</span><b>Joined</b></div><div className="member"><i className="member-avatar avatar-lilac">M</i><span>Musa</span><b>Joined</b></div></div>
-          <div className="preview-bottom"><span>Deadline <b>Jan 18, 2027</b></span><span className="preview-arrow">↗</span></div>
-        </div>
-        <div className="floating-note note-bottom"><span className="reward-icon">↗</span><div><b>Pool reward</b><small>Earn together when you follow through.</small></div></div>
-        <div className="visual-caption"><span>01 / THE IDEA</span><span>Small promises. Real follow-through.</span></div>
+      <div className="hero-stage" aria-label="Cohorta commitment preview">
+        <div className="sun-disc"/><div className="orbit orbit-one"/><div className="orbit orbit-two"/>
+        <article className="gift-card cohort-gift">
+          <div className="gift-topline"><span>Cohorta</span><span className="gift-stamp">TESTNET</span></div>
+          <div className="gift-amount"><small>USDC</small>06</div>
+          <p>Show up. Earn together.</p><div className="gift-divider"/>
+          <div className="gift-place"><span>✳</span><div><b>Morning miles club</b><small>3 people · 2 USDC each</small></div></div>
+        </article>
+        <span className="float-chip chip-one">Commitment locked ✓</span><span className="float-chip chip-two">Shared reward pool</span>
       </div>
     </section>
-
-    <section className="trust-strip"><span>BUILT FOR SHARED COMMITMENTS</span><div><b>01</b> Clear rules</div><div><b>02</b> Shared stakes</div><div><b>03</b> Verifiable outcomes</div><div className="trust-stellar"><span className="stellar-symbol">✳</span> On Stellar</div></section>
-
-    <section className="how-section" id="how">
-      <div className="section-intro"><div className="eyebrow"><span className="eyebrow-line" /> HOW COHORTA WORKS</div><h2>Good intentions are easy.<br/><em>Following through is better.</em></h2><p>Make the agreement together, so everyone knows what they are signing up for.</p></div>
-      <div className="steps-grid">{steps.map(s=><article className="step-card" key={s.n}><span className="step-number">{s.n}</span><div className="step-line" /><h3>{s.title}</h3><p>{s.copy}</p><span className="step-corner">↗</span></article>)}</div>
-    </section>
-
-    <section className="principles-section" id="principles"><div className="principles-copy"><div className="eyebrow"><span className="eyebrow-line" /> THE AGREEMENT COMES FIRST</div><h2>Everyone knows<br/>what's at stake.</h2><p>Before anyone deposits, the group agrees on the goal, amount, deadline, verification method and what happens at settlement. No surprises after the fact.</p><Link href="/dashboard" className="text-link">Create your first group <span>↗</span></Link></div><div className="rules-card"><div className="rules-head"><span>COMMITMENT RULES</span><span className="rules-lock">⌑ Locked in</span></div><div className="rule-row"><span>Goal</span><b>Complete 12 workouts</b></div><div className="rule-row"><span>Each deposit</span><b>2.00 USDC</b></div><div className="rule-row"><span>Deadline</span><b>January 18, 2027</b></div><div className="rule-row"><span>Verification</span><b>Photo evidence + peer review</b></div><div className="rules-note"><span>✓</span> Everyone accepts these terms before the pool is locked.</div></div></section>
-
-    <section className="closing-cta"><div className="cta-glow" /><div className="eyebrow"><span className="eyebrow-line" /> START WITH YOUR PEOPLE</div><h2>Make it mean<br/><em>something together.</em></h2><Link className="button button-light" href="/dashboard">Create a commitment <span>↗</span></Link><p>Testnet prototype · Test USDC only</p></section>
-    <footer className="site-footer"><Link href="/" className="brand"><Mark/><span>cohorta</span></Link><span>Commit together. Show up. Earn together.</span><span>Experimental · Stellar Testnet</span></footer>
+    <section className="home-explainer" id="how"><div className="shell">
+      <header className="section-heading"><span className="eyebrow">EASY AS 1, 2, 3</span><h2>Make the agreement.<br/>Then make it happen.</h2></header>
+      <div className="simple-steps">
+        <a className="simple-step-link" href="/dashboard"><article><span>1</span><h3>Set the terms</h3><p>Choose the goal, deadline, deposit, group size and how success will be checked.</p><em>Create a commitment →</em></article></a>
+        <a className="simple-step-link" href="/dashboard"><article><span>2</span><h3>Bring your people</h3><p>Share one invite link. Everyone joins with their own Stellar wallet and accepts the rules.</p><em>Explore the workspace →</em></article></a>
+        <a className="simple-step-link" href="/dashboard"><article><span>3</span><h3>Follow through</h3><p>Submit evidence, review outcomes and settle the pool according to the agreement.</p><em>See your commitments →</em></article></a>
+      </div>
+      <section className="flynet-proof cohort-proof"><div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The smart contract handles the agreed settlement on Stellar.</p></div><div className="proof-list"><a href="/dashboard">✓ One commitment, one shared agreement <b>→</b></a><a href="/dashboard">✓ Evidence and peer review <b>→</b></a><a href="/dashboard">✓ Transparent testnet transactions <b>→</b></a><a href="/dashboard">✓ Deposits returned to successful members <b>→</b></a></div></section>
+      <div className="truth-strip"><strong>Testnet prototype:</strong><span>Cohorta currently uses preview data for its workspace. Wallet authentication, contract deposits and payouts will be enabled as the Soroban integration is completed. Do not send real funds.</span></div>
+      <div className="home-cta"><div><span className="eyebrow">START WITH YOUR PEOPLE</span><h2>Make the promise count.</h2></div><a className="primary-button" href="/dashboard">Open Cohorta <span>→</span></a></div>
+    </div></section>
+    <footer className="footer shell"><a className="brand" href="/"><span className="brand-mark">C</span><span>Cohorta</span></a><div className="footer-links"><a href="#how">How it works</a><a href="/dashboard">Workspace</a><a href="/dashboard">Commitments</a></div><p>Commit together. Show up. Earn together.</p></footer>
   </main>;
 }
