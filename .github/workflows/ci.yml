@@ -5,7 +5,7 @@ permissions:
 
 concurrency:
   group: cohorta-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   push:
