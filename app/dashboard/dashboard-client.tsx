@@ -97,7 +97,7 @@ export default function DashboardClient() {
         <h1>Start with your wallet.</h1>
         <p>Connect and verify your Stellar wallet to create commitments, join groups and track your progress.</p>
         <button className="primary-wide" disabled={connecting} onClick={connect}>{connecting ? "Connecting…" : "Connect a Stellar wallet"} <span>↗</span></button>
-        <small>Choose Freighter (now Varial), xBull, LOBSTR or another supported wallet. You'll sign a testnet verification request. It does not transfer funds.</small>
+        <small>Choose Freighter (now Varial), xBull, LOBSTR or another supported wallet. You&apos;ll sign a testnet verification request. It does not transfer funds.</small>
         {walletError && <p className="wallet-gate-error">{walletError}</p>}
         <Link className="gate-back-link" href="/">Back to Cohorta</Link>
       </div>
@@ -120,7 +120,7 @@ export default function DashboardClient() {
       <div className="workspace-content">
         <div className="welcome-row"><div><span className="eyebrow"><span className="eyebrow-line"/> YOUR COMMITMENT SPACE</span><h1>{tab==="overview"?"Good things happen when you show up.":tab==="mine"?"Your commitments.":"Your activity."}</h1><p>{tab==="overview"?"Keep your word, keep each other going.":tab==="mine"?"The promises you've made with your people.":"A record of what happens across your groups."}</p></div><button className="button button-blue create-button" onClick={()=>setShowCreate(true)}>New commitment <span>＋</span></button></div>
 
-        {tab==="overview"&&<div className="stat-grid"><div className="stat-card"><span>YOUR GROUPS</span><strong>{String(items.length).padStart(2,"0")}</strong><small>Commitments you're part of</small></div><div className="stat-card"><span>CONFIRMED TEST USDC</span><strong>{money(pool)} <em>USDC</em></strong><small>Recorded deposits only</small></div><div className="stat-card"><span>PEOPLE IN YOUR GROUPS</span><strong>{String(items.reduce((sum,item)=>sum+item.member_count,0)).padStart(2,"0")}</strong><small>Group members</small></div></div>}
+        {tab==="overview"&&<div className="stat-grid"><div className="stat-card"><span>YOUR GROUPS</span><strong>{String(items.length).padStart(2,"0")}</strong><small>Commitments you&apos;re part of</small></div><div className="stat-card"><span>CONFIRMED TEST USDC</span><strong>{money(pool)} <em>USDC</em></strong><small>Recorded deposits only</small></div><div className="stat-card"><span>PEOPLE IN YOUR GROUPS</span><strong>{String(items.reduce((sum,item)=>sum+item.member_count,0)).padStart(2,"0")}</strong><small>Group members</small></div></div>}
 
         <div className="content-section-head"><div><span className="micro-label">{tab==="activity"?"RECENT EVENTS":"YOUR GROUPS"}</span><h2>{tab==="activity"?"Recent activity":tab==="mine"?"All your commitments":"Your commitments"}</h2></div><Link className="quiet-link" href="/explore">Explore groups <span>↗</span></Link></div>
         {notice&&<p className="workspace-notice" role="status">{notice}</p>}
