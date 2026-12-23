@@ -78,6 +78,8 @@ jobs:
           }));
           console.log(JSON.stringify({ summary: audit.metadata?.vulnerabilities, advisories }, null, 2));
           NODE
+      - name: Block high and critical dependency vulnerabilities
+        run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run build
         env:
