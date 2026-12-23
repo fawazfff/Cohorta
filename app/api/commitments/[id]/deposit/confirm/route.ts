@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { hasContractEvent } from "@/lib/stellar-events";
 
 export const runtime = "nodejs";
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
@@ -12,35 +13,60 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+
     const body = await request.json();
     const txHash = String(body.txHash ?? "").toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(txHash)) return NextResponse.json({ error: "Invalid transaction hash." }, { status: 400 });
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT c.contract_id, m.id::text AS member_id, m.deposit_status FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid LIMIT 1",
+      "SELECT c.contract_id, m.id::text AS member_id, m.deposit_status, m.deposit_tx_hash FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid LIMIT 1",
       [id, user.id],
     );
     const item = rows[0];
     if (!item) return NextResponse.json({ error: "Join this commitment before depositing." }, { status: 403 });
     if (!item.contract_id) return NextResponse.json({ error: "The organiser has not deployed escrow yet." }, { status: 409 });
-    if (item.deposit_status === "confirmed") return NextResponse.json({ ok: true, alreadyConfirmed: true });
+    if (item.deposit_status === "confirmed") {
+      if (String(item.deposit_tx_hash ?? "").toLowerCase() === txHash) {
+        return NextResponse.json({ ok: true, alreadyConfirmed: true });
+      }
+      return NextResponse.json({ error: "A different deposit is already recorded for this member." }, { status: 409 });
+    }
 
     const server = new rpc.Server(RPC_URL);
     const transaction = await server.getTransaction(txHash);
-    if (transaction.status !== "SUCCESS") return NextResponse.json({ error: "The deposit transaction is not confirmed on Testnet." }, { status: 409 });
+    if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
+      return NextResponse.json({ error: "The deposit transaction is not confirmed on Testnet." }, { status: 409 });
+    }
+    if (!hasContractEvent(transaction, item.contract_id, "escrow_deposited", [user.wallet_address])) {
+      return NextResponse.json({ error: "This transaction does not contain a deposit event for your wallet from this escrow contract." }, { status: 400 });
+    }
+
     const depositState = await server.queryContract(
       item.contract_id,
       "is_deposited",
       { participant: new Address(user.wallet_address) },
       Networks.TESTNET,
     );
-    if (depositState.result !== true) return NextResponse.json({ error: "The escrow contract does not show a confirmed deposit for this wallet." }, { status: 400 });
+    if (depositState.result !== true) {
+      return NextResponse.json({ error: "The escrow contract does not show a confirmed deposit for this wallet." }, { status: 400 });
+    }
 
-    await sql.query(
-      "UPDATE commitment_members SET deposit_status = 'confirmed', deposit_tx_hash = $1 WHERE id = $2::uuid AND deposit_status = 'pending'",
+    const saved = await sql.query(
+      "UPDATE commitment_members SET deposit_status = 'confirmed', deposit_tx_hash = $1 WHERE id = $2::uuid AND deposit_status = 'pending' RETURNING id",
       [txHash, item.member_id],
     );
+    if (!saved.length) {
+      const current = await sql.query(
+        "SELECT deposit_status, deposit_tx_hash FROM commitment_members WHERE id = $1::uuid LIMIT 1",
+        [item.member_id],
+      );
+      if (current[0]?.deposit_status === "confirmed" && String(current[0].deposit_tx_hash ?? "").toLowerCase() === txHash) {
+        return NextResponse.json({ ok: true, alreadyConfirmed: true });
+      }
+      return NextResponse.json({ error: "The deposit record changed. Refresh and check your transaction receipt." }, { status: 409 });
+    }
+
     await sql.query(
       "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) VALUES ($1::uuid, $2::uuid, 'deposit.confirmed', '{\"network\":\"stellar-testnet\"}'::jsonb, $3)",
       [id, user.id, txHash],

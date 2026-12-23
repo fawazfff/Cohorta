@@ -2,9 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { hasContractEvent } from "@/lib/stellar-events";
 
 export const runtime = "nodejs";
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
+const USDC_UNITS = 10_000_000n;
+
+function toUsdcUnits(value: string): bigint {
+  const match = /^(\\d+)(?:\\.(\\d{1,7}))?$/.exec(value.trim());
+  if (!match) throw new Error("The stored commitment deposit has an invalid USDC amount.");
+  return BigInt(match[1]) * USDC_UNITS + BigInt((match[2] ?? "").padEnd(7, "0"));
+}
+
+function fromUsdcUnits(value: bigint): string {
+  const whole = value / USDC_UNITS;
+  const fraction = (value % USDC_UNITS).toString().padStart(7, "0");
+  return whole.toString() + "." + fraction;
+}
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -12,6 +26,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+
     const body = await request.json();
     const txHash = String(body.txHash ?? "").toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(txHash)) return NextResponse.json({ error: "Invalid settlement transaction hash." }, { status: 400 });
@@ -26,32 +41,52 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (commitment.creator_id !== user.id) return NextResponse.json({ error: "Only the organiser can confirm settlement." }, { status: 403 });
     if (!commitment.contract_id) return NextResponse.json({ error: "Escrow has not been deployed." }, { status: 409 });
     if (commitment.settlement_tx_hash) {
-      if (commitment.settlement_tx_hash === txHash) return NextResponse.json({ ok: true, alreadyConfirmed: true });
+      if (String(commitment.settlement_tx_hash).toLowerCase() === txHash) return NextResponse.json({ ok: true, alreadyConfirmed: true });
       return NextResponse.json({ error: "This commitment has already been settled." }, { status: 409 });
     }
 
     const server = new rpc.Server(RPC_URL);
     const transaction = await server.getTransaction(txHash);
-    if (transaction.status !== "SUCCESS") return NextResponse.json({ error: "The settlement transaction is not confirmed on Testnet." }, { status: 409 });
+    if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
+      return NextResponse.json({ error: "The settlement transaction is not confirmed on Testnet." }, { status: 409 });
+    }
     const summary = await server.queryContract(commitment.contract_id, "summary", {}, Networks.TESTNET);
     const values = summary.result as unknown[];
     if (!Array.isArray(values) || values.length !== 4 || values[2] !== true) {
       return NextResponse.json({ error: "The escrow contract has not recorded a completed settlement." }, { status: 400 });
     }
 
-    const members = await sql.query(
-      "SELECT m.id::text, m.user_id::text, u.wallet_address, m.deposit_status, m.completion_status FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' ORDER BY m.joined_at ASC",
-      [id],
-    );
-    if (members.length !== Number(values[0])) return NextResponse.json({ error: "The database participant count does not match the escrow contract." }, { status: 409 });
-
     const settlementState = await server.queryContract(commitment.contract_id, "settlement_summary", {}, Networks.TESTNET);
     const state = settlementState.result as [boolean, unknown[]];
     if (!Array.isArray(state) || state.length !== 2 || !Array.isArray(state[1])) {
       return NextResponse.json({ error: "Could not read the escrow settlement outcome." }, { status: 400 });
     }
+
+    const members = await sql.query(
+      "SELECT m.id::text, m.user_id::text, u.wallet_address, m.deposit_status, m.completion_status FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' ORDER BY m.joined_at ASC",
+      [id],
+    );
+    if (members.length !== Number(values[0])) {
+      return NextResponse.json({ error: "The database participant count does not match the escrow contract." }, { status: 409 });
+    }
+
     const winners = members.filter(member => member.completion_status === "approved");
+    const unresolvedRows = await sql.query(
+      "SELECT COUNT(*)::int AS count FROM evidence_submissions WHERE commitment_id = $1::uuid AND review_status IN ('pending', 'appealed')",
+      [id],
+    );
+    const unresolvedEvidence = Number(unresolvedRows[0]?.count ?? 0);
     const refunded = state[0] === true;
+    const expectedRefund = members.length < Number(commitment.min_participants) || winners.length === 0 || unresolvedEvidence > 0;
+    if (refunded !== expectedRefund) {
+      return NextResponse.json({ error: "The on-chain refund result does not match the final group review state." }, { status: 409 });
+    }
+
+    const expectedEvent = refunded ? "escrow_refunded" : "escrow_settled";
+    if (!hasContractEvent(transaction, commitment.contract_id, expectedEvent, [user.wallet_address])) {
+      return NextResponse.json({ error: "This transaction does not contain the expected settlement event from this escrow and organiser." }, { status: 400 });
+    }
+
     const onChainWinners = state[1].map(address => String(address)).sort();
     const expectedWinners = winners.map(member => member.wallet_address).sort();
     if (!refunded && JSON.stringify(onChainWinners) !== JSON.stringify(expectedWinners)) {
@@ -60,22 +95,28 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (refunded && onChainWinners.length !== 0) {
       return NextResponse.json({ error: "The contract refund result is inconsistent." }, { status: 409 });
     }
-    const deposit = Number(commitment.deposit_amount);
-    const forfeited = refunded ? 0 : (members.length - winners.length) * deposit;
-    const share = winners.length > 0 ? Math.floor((forfeited / winners.length) * 10_000_000) / 10_000_000 : 0;
-    const remainder = winners.length > 0 ? Math.round((forfeited - share * winners.length) * 10_000_000) / 10_000_000 : 0;
 
-    const payoutRows: Array<{ user_id: string; amount: number; payout_type: string }> = [];
+    const depositUnits = toUsdcUnits(String(commitment.deposit_amount));
+    const forfeitedUnits = refunded
+      ? 0n
+      : BigInt(members.length - winners.length) * depositUnits;
+    const winnerCount = BigInt(winners.length);
+    const shareUnits = winnerCount > 0n ? forfeitedUnits / winnerCount : 0n;
+    const remainderUnits = winnerCount > 0n ? forfeitedUnits % winnerCount : 0n;
+
+    const payoutRows: Array<{ user_id: string; amount: string; payout_type: string }> = [];
     if (refunded) {
       for (const member of members) {
-        payoutRows.push({ user_id: member.user_id, amount: deposit, payout_type: "refund" });
+        payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(depositUnits), payout_type: "refund" });
       }
     } else {
       for (let index = 0; index < winners.length; index++) {
         const member = winners[index];
-        const reward = share + (index === 0 ? remainder : 0);
-        payoutRows.push({ user_id: member.user_id, amount: deposit, payout_type: "deposit_return" });
-        if (reward > 0) payoutRows.push({ user_id: member.user_id, amount: reward, payout_type: "reward_share" });
+        const rewardUnits = shareUnits + (index === 0 ? remainderUnits : 0n);
+        payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(depositUnits), payout_type: "deposit_return" });
+        if (rewardUnits > 0n) {
+          payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(rewardUnits), payout_type: "reward_share" });
+        }
       }
     }
 
@@ -90,10 +131,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         JSON.stringify(winners.map(member => member.user_id)),
         user.id,
         refunded ? "settlement.refunded" : "settlement.completed",
-        JSON.stringify({ participantCount: members.length, winnerCount: winners.length }),
+        JSON.stringify({ participantCount: members.length, winnerCount: winners.length, unresolvedEvidence }),
       ],
     );
-    if (!committed[0]?.updated) return NextResponse.json({ error: "This commitment was settled in another request. Refresh the page." }, { status: 409 });
+    if (!committed[0]?.updated) {
+      return NextResponse.json({ error: "This commitment was settled in another request. Refresh the page." }, { status: 409 });
+    }
     return NextResponse.json({ ok: true, refunded, participantCount: members.length, winnerCount: winners.length, txHash });
   } catch (error) {
     console.error("settlement confirmation failed", error);

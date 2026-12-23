@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { Networks, rpc } from "@stellar/stellar-sdk";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
@@ -40,7 +40,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const server = new rpc.Server(RPC_URL);
     const transaction = await server.getTransaction(txHash);
-    if (transaction.status !== "SUCCESS") return NextResponse.json({ error: "The deployment transaction is not confirmed on Testnet." }, { status: 409 });
+    if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
+      return NextResponse.json({ error: "The deployment transaction is not confirmed on Testnet." }, { status: 409 });
+    }
+    let deployedContractId = "";
+    try {
+      if (transaction.returnValue) deployedContractId = Address.fromScVal(transaction.returnValue).toString();
+    } catch {
+      deployedContractId = "";
+    }
+    if (deployedContractId !== contractId) {
+      return NextResponse.json({ error: "The submitted transaction did not deploy this contract address." }, { status: 400 });
+    }
 
     const wasm = await server.getContractWasmByContractId(contractId);
     const actualHash = createHash("sha256").update(wasm).digest("hex");

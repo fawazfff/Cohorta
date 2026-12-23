@@ -54,16 +54,22 @@ pub struct EscrowDeposited {
 
 #[contractevent]
 pub struct EscrowRefunded {
+    #[topic]
+    pub admin: Address,
     pub participants: u32,
 }
 
 #[contractevent]
 pub struct EscrowSettled {
+    #[topic]
+    pub admin: Address,
     pub winners: u32,
 }
 
 #[contractevent]
 pub struct EscrowCancelled {
+    #[topic]
+    pub admin: Address,
     pub participants: u32,
 }
 
@@ -140,7 +146,7 @@ impl CohortaEscrow {
         if config.settled {
             return Err(EscrowError::AlreadySettled);
         }
-        if env.ledger().timestamp() > config.deadline {
+        if env.ledger().timestamp() >= config.deadline {
             return Err(EscrowError::DepositWindowClosed);
         }
 
@@ -277,7 +283,7 @@ impl CohortaEscrow {
             env.storage().instance().set(&DataKey::Refunded, &true);
             config.settled = true;
             env.storage().instance().set(&DataKey::Config, &config);
-            EscrowRefunded { participants: participants.len() }.publish(&env);
+            EscrowRefunded { admin: admin.clone(), participants: participants.len() }.publish(&env);
             return Ok(0);
         }
 
@@ -312,7 +318,7 @@ impl CohortaEscrow {
         env.storage().instance().set(&DataKey::Refunded, &false);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
-        EscrowSettled { winners: successful.len() }.publish(&env);
+        EscrowSettled { admin: admin.clone(), winners: successful.len() }.publish(&env);
         Ok(successful.len())
     }
 
@@ -342,7 +348,7 @@ impl CohortaEscrow {
         env.storage().instance().set(&DataKey::Refunded, &true);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
-        EscrowCancelled { participants: participants.len() }.publish(&env);
+        EscrowCancelled { admin: admin.clone(), participants: participants.len() }.publish(&env);
         Ok(())
     }
 
