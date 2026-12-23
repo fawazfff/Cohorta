@@ -1,3 +1,27 @@
 import Link from "next/link";
 import Image from "next/image";
-export default function HowItWorks(){return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><Link href="/dashboard">Workspace </Link></header><section className="form-page-intro"><span className="eyebrow">HOW COHORTA WORKS</span><h1>Agree first. Show up. Settle fairly.</h1><p>Cohorta turns a group promise into a clear agreement with a shared stake and a transparent result.</p></section><div className="how-steps"><article><span>01</span><h2>Create the agreement</h2><p>Choose the goal, deadline, deposit per person, minimum group size and verification method. Everyone sees the rules before joining.</p><Link href="/start">Start a commitment </Link></article><article><span>02</span><h2>Invite your group</h2><p>Share one invitation link. Each person connects their own Stellar wallet and accepts the same terms.</p><Link href="/explore">Explore open groups </Link></article><article><span>03</span><h2>Deploy and deposit</h2><p>The organiser deploys a separate Soroban escrow contract and registers joined wallets. Deposits open only after the minimum group size is registered. Each member adds the USDC trustline if needed, gets Testnet USDC and signs their own deposit.</p></article><article><span>04</span><h2>Submit and review evidence</h2><p>Members submit an evidence link before the deadline. The agreed organiser or peer-review process decides who completed the commitment. Nobody can approve their own submission.</p></article><article><span>05</span><h2>Settle the pool</h2><p>After the 24-hour review period, the organiser settles the contract. Successful members receive their deposits back and share forfeited deposits. If the minimum group size is not met, or nobody succeeds, the contract refunds the pool.</p></article></div><div className="truth-strip"><strong>Stellar Testnet only.</strong><span>Wallet signatures, deposits and payouts are real Testnet transactions, but test tokens have no real-world value. Cohorta is not audited and must not be used with mainnet funds.</span></div><div className="home-cta"><div><span className="eyebrow">READY TO START?</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/start">Start a commitment </Link></div></main>;}
+
+export default function HowItWorks() {
+  return (
+    <main className="page-shell">
+      <header className="page-header">
+        <Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link>
+        <Link href="/dashboard">Workspace </Link>
+      </header>
+      <section className="form-page-intro">
+        <span className="eyebrow">HOW COHORTA WORKS</span>
+        <h1>Agree first. Show up. Settle fairly.</h1>
+        <p>Cohorta turns a group promise into a clear agreement with a shared stake and a transparent result.</p>
+      </section>
+      <div className="how-steps">
+        <article><span>01</span><h2>Create the agreement</h2><p>Set the goal, what counts as completion, the deadline, deposit per person and group size. Everyone sees the same rules before depositing, and those terms are locked once the commitment starts.</p><Link href="/start">Start a commitment </Link></article>
+        <article><span>02</span><h2>Invite your group</h2><p>Share an invitation link. Each person connects their own Stellar wallet, joins the same commitment room and accepts the agreed terms.</p><Link href="/explore">Explore open groups </Link></article>
+        <article><span>03</span><h2>Deploy and deposit</h2><p>The organiser deploys a separate Soroban escrow and registers the group wallets. Once the minimum group size is registered, each member approves their own Testnet USDC deposit.</p></article>
+        <article><span>04</span><h2>Submit proof and vote</h2><p>Every deposited member submits evidence by the deadline. Other deposited members each get one vote. A submission needs a strict majority of eligible reviewers, and nobody can vote on their own work. A rejected submission can be appealed once.</p></article>
+        <article><span>05</span><h2>Share the pool</h2><p>After the review window, any deposited member can trigger settlement. The contract works out who passed, returns their deposits and splits failed members' deposits equally among them. If a submitted result does not get enough votes, the whole group is refunded.</p></article>
+      </div>
+      <div className="truth-strip"><strong>Stellar Testnet only.</strong><span>Wallet signatures, deposits and payouts are real Testnet transactions, but test tokens have no real-world value. Cohorta is not audited and must not be used with mainnet funds.</span></div>
+      <div className="home-cta"><div><span className="eyebrow">READY TO START?</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/start">Start a commitment </Link></div>
+    </main>
+  );
+}
