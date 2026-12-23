@@ -212,3 +212,19 @@ export async function cancelEscrow(contractId: string, signer: WalletSigner) {
   unwrapContractResult(sent.result);
   return transactionHash(sent);
 }
+
+export async function emergencyRefundEscrow(contractId: string, signer: WalletSigner) {
+  const client = await Client.from({
+    contractId,
+    rpcUrl: RPC_URL,
+    networkPassphrase: NETWORK,
+    publicKey: signer.address,
+    signTransaction: signer,
+  });
+  const transaction = await Client.invoke(client, "emergency_refund", {
+    caller: new Address(signer.address),
+  });
+  const sent = await transaction.signAndSend();
+  unwrapContractResult(sent.result);
+  return transactionHash(sent);
+}
