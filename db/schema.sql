@@ -126,3 +126,13 @@ CREATE INDEX IF NOT EXISTS commitment_invites_commitment_idx ON commitment_invit
 ALTER TABLE evidence_submissions ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE commitments ADD COLUMN IF NOT EXISTS contract_deploy_tx_hash TEXT;
 ALTER TABLE commitments ADD COLUMN IF NOT EXISTS settlement_tx_hash TEXT;
+
+ 
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  rate_key TEXT PRIMARY KEY,
+  window_started_at TIMESTAMPTZ NOT NULL,
+  request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS api_rate_limits_updated_at_idx ON api_rate_limits(updated_at);
