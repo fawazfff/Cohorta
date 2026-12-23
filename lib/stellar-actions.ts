@@ -117,7 +117,7 @@ export async function deployCommitmentEscrow(input: {
       token_address: new Address(input.tokenContract),
       deposit_amount: BigInt(Math.round(Number(input.depositAmount) * 10_000_000)),
       deadline: BigInt(Math.floor(new Date(input.deadline).getTime() / 1000)),
-      review_period_secs: 86_400n,
+      review_period_secs: BigInt(86400),
       min_participants: input.minParticipants,
       max_participants: input.maxParticipants,
     },

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import { Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
