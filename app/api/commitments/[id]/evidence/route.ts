@@ -49,7 +49,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members." }, { status: 403 });
     if (appeal) {
-      if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses || commitmentRows[0].settlement_tx_hash || !["open", "review"].includes(commitmentRows[0].status)) {
+      if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses || commitmentRows[0].settlement_tx_hash || !["open", "locked", "review"].includes(commitmentRows[0].status)) {
         return NextResponse.json({ error: "An appeal is available only after a rejection and before the review window closes." }, { status: 409 });
       }
       const existing = await sql.query("SELECT id::text FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
@@ -60,10 +60,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       );
       if (Number(previousAppeals[0]?.count ?? 0) >= 1) return NextResponse.json({ error: "This submission has already used its appeal." }, { status: 409 });
       await sql.query("DELETE FROM verification_reviews WHERE submission_id = $1::uuid", [existing[0].id]);
-      if (commitmentRows[0].status === "open") {
+      if (["open", "locked"].includes(commitmentRows[0].status)) {
         await sql.query("UPDATE commitments SET status = 'review', updated_at = now() WHERE id = $1::uuid AND deadline <= now()", [id]);
       }
-    } else if (commitmentRows[0].status !== "open" || now > deadline) {
+    } else if (!["open", "locked"].includes(commitmentRows[0].status) || now > deadline) {
       return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
     }
     const previousRows = await sql.query("SELECT object_key FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
