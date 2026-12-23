@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 
 export const runtime = "nodejs";
+const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -19,18 +21,32 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     }
     const members = await getDb().query(
-      "SELECT m.id::text, m.user_id::text, u.wallet_address, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
-      [id],
+      "SELECT m.id::text, m.user_id::text, CASE WHEN c.creator_id = $2::uuid THEN u.wallet_address ELSE NULL END AS wallet_address, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id JOIN commitments c ON c.id = m.commitment_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
+      [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     const evidence = user ? await getDb().query(
       "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid) ORDER BY e.submitted_at DESC",
       [id, user.id],
     ) : [];
+    let registrationStatus = false;
+    if (user && rows[0].joined && rows[0].contract_id) {
+      try {
+        const registration = await new rpc.Server(RPC_URL).queryContract(
+          rows[0].contract_id,
+          "is_registered",
+          { participant: new Address(user.wallet_address) },
+          Networks.TESTNET,
+        );
+        registrationStatus = registration.result === true;
+      } catch {
+        registrationStatus = false;
+      }
+    }
     const payouts = user ? await getDb().query(
       "SELECT payout_type, amount::text, status FROM payout_records WHERE commitment_id = $1::uuid AND user_id = $2::uuid ORDER BY created_at ASC",
       [id, user.id],
     ) : [];
-    return NextResponse.json({ commitment: rows[0], members, evidence, payouts, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
+    return NextResponse.json({ commitment: rows[0], members, evidence, payouts, registrationStatus, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
   } catch (error) {
     console.error("commitment detail failed", error);
     return NextResponse.json({ error: "Could not load this commitment." }, { status: 503 });
