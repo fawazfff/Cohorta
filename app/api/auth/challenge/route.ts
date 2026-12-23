@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { isStellarPublicKey, makeWalletChallenge } from "@/lib/stellar-auth";
+import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
+    if (!(await withinRateLimit(request, "", "wallet_challenge", 10, 3600))) {
+      return NextResponse.json({ error: "Too many wallet verification attempts. Wait before trying again." }, { status: 429 });
+    }
     const body = await request.json();
     const address = String(body.address ?? "").trim();
     if (!isStellarPublicKey(address)) return NextResponse.json({ error: "Enter a valid Stellar public address." }, { status: 400 });
