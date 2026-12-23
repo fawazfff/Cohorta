@@ -12,13 +12,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const user = await getSessionUser(request);
     const rows = await getDb().query(
-      "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.status, c.invite_code, c.creator_id::text, c.contract_id, c.contract_deploy_tx_hash, c.settlement_tx_hash, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
+      "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.status, CASE WHEN c.visibility = 'link' THEN c.invite_code ELSE NULL END AS invite_code, c.creator_id::text, c.contract_id, c.contract_deploy_tx_hash, c.settlement_tx_hash, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     if (!rows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const inviteCode = request.nextUrl.searchParams.get("code");
-    if (rows[0].visibility === "invite_only" && !rows[0].joined && inviteCode !== rows[0].invite_code) {
-      return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (rows[0].visibility === "invite_only" && !rows[0].joined) {
+      const validInvite = inviteCode ? await getDb().query(
+        "SELECT id FROM commitment_invites WHERE commitment_id = $1::uuid AND invite_code = $2 AND used_count < max_uses AND (expires_at IS NULL OR expires_at > now()) LIMIT 1",
+        [id, inviteCode],
+      ) : [];
+      if (!validInvite.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     }
     const members = await getDb().query(
       "SELECT m.id::text, m.user_id::text, CASE WHEN c.creator_id = $2::uuid THEN u.wallet_address ELSE NULL END AS wallet_address, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id JOIN commitments c ON c.id = m.commitment_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
