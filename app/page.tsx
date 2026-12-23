@@ -13,14 +13,14 @@ export default function Home() {
         <div className="hero-buddy"><div className="cohort-buddy"><span>c.</span></div><div><b>Cohorta</b><small>Better when you show up together.</small></div></div>
       </div>
       <div className="hero-stage" aria-label="Cohorta commitment preview">
-        <img className="hero-photo" src="https://sante-education.tg/img/marche.jpg" alt="Friends running together outdoors" fetchPriority="high" decoding="async"/>
+        <img className="hero-photo" src="https://unsplash.com/photos/three-people-out-for-a-run-together-Z0xJwm549Ss/download?force=true&w=1600" alt="Friends running together outdoors" fetchPriority="high" decoding="async"/>
         <article className="gift-card cohort-gift">
           <div className="gift-topline"><span>Cohorta</span><span className="gift-stamp">TESTNET</span></div>
           <div className="gift-amount"><small>USDC</small>06</div>
           <p>Show up. Earn together.</p><div className="gift-divider"/>
           <div className="gift-place"><span>✳</span><div><b>Morning miles club</b><small>3 people · 2 USDC each</small></div></div>
         </article>
-        <span className="float-chip chip-one">Keep each other going ✓</span><span className="float-chip chip-two">A goal shared by everyone</span><a className="photo-credit" href="https://sante-education.tg/sega-psblog/article/693/la-marche-en-groupe-activit-b-n-fique" target="_blank" rel="noreferrer">Photo source ↗</a>
+        <span className="float-chip chip-one">Keep each other going ✓</span><span className="float-chip chip-two">A goal shared by everyone</span><a className="photo-credit" href="https://unsplash.com/photos/three-people-out-for-a-run-together-Z0xJwm549Ss" target="_blank" rel="noreferrer">Photo source ↗</a>
       </div>
     </section>
     <section className="home-explainer" id="how"><div className="shell">
