@@ -98,7 +98,7 @@ export default function DashboardClient() {
         <h1>Start with your wallet.</h1>
         <p>Connect and verify your Stellar wallet to create commitments, join groups and track your progress.</p>
         <button className="primary-wide" disabled={connecting} onClick={connect}>{connecting ? "Connecting…" : "Connect a Stellar wallet"} <span>↗</span></button>
-        <small>Choose Freighter (now Varial), xBull, LOBSTR or another supported wallet. You&apos;ll sign a testnet verification request. It does not transfer funds.</small>
+        <small>Choose Varial (formerly Freighter), xBull, LOBSTR or another supported wallet. You&apos;ll sign a testnet verification request. It does not transfer funds.</small>
         {walletError && <p className="wallet-gate-error">{walletError}</p>}
         <Link className="gate-back-link" href="/">Back to Cohorta</Link>
       </div>
