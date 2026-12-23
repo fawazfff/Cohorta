@@ -36,6 +36,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [pendingDepositHash, setPendingDepositHash] = useState<string | null>(null);
   const [pendingSettlementHash, setPendingSettlementHash] = useState<string | null>(null);
   const [pendingCancelHash, setPendingCancelHash] = useState<string | null>(null);
+  const [pendingEmergencyRefundHash, setPendingEmergencyRefundHash] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -47,7 +48,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const detailUrl = "/api/commitments/" + id + (inviteCode ? "?code=" + encodeURIComponent(inviteCode) : "");
   const pendingStorageKey = "cohorta:pending:" + id + ":" + (address ?? "wallet");
 
-  function persistPending(kind: "contract" | "deposit" | "settlement" | "cancel", value: unknown) {
+  function persistPending(kind: "contract" | "deposit" | "settlement" | "cancel" | "emergencyRefund", value: unknown) {
     try {
       const saved = JSON.parse(window.localStorage.getItem(pendingStorageKey) || "{}") as Record<string, unknown>;
       saved[kind] = value;
@@ -81,6 +82,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       if (typeof saved.deposit === "string" && /^[0-9a-f]{64}$/i.test(saved.deposit)) setPendingDepositHash(saved.deposit);
       if (typeof saved.settlement === "string" && /^[0-9a-f]{64}$/i.test(saved.settlement)) setPendingSettlementHash(saved.settlement);
       if (typeof saved.cancel === "string" && /^[0-9a-f]{64}$/i.test(saved.cancel)) setPendingCancelHash(saved.cancel);
+      if (typeof saved.emergencyRefund === "string" && /^[0-9a-f]{64}$/i.test(saved.emergencyRefund)) setPendingEmergencyRefundHash(saved.emergencyRefund);
     } catch {
       // Ignore malformed local recovery data and let the normal flow continue.
     }
@@ -312,8 +314,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     if (!response.ok) throw new Error(data.error || "Settlement could not be confirmed.");
     setPendingSettlementHash(null);
     setPendingCancelHash(null);
+    setPendingEmergencyRefundHash(null);
     clearPending("settlement");
     clearPending("cancel");
+    clearPending("emergencyRefund");
     setMessage(data.refunded ? "The pool was refunded according to the group rules." : "The pool was settled. Successful members received their deposits and reward shares.");
     await refresh();
   }
@@ -348,6 +352,27 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       await confirmSettlement(txHash);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Settlement failed."); setMessage(""); }
     finally { setBusy(""); }
+  }
+
+  async function emergencyRefundCommitment() {
+    if (!address || !item?.contract_id) return;
+    setBusy("emergency-refund"); setError(""); setMessage("");
+    try {
+      if (pendingEmergencyRefundHash) {
+        await confirmSettlement(pendingEmergencyRefundHash);
+        return;
+      }
+      if (!window.confirm("The organiser has not settled this commitment. Trigger a full refund for every deposited member?")) return;
+      const { emergencyRefundEscrow } = await import("@/lib/stellar-actions");
+      const signer = await getWalletSigner(address);
+      const txHash = await emergencyRefundEscrow(item.contract_id, signer);
+      setPendingEmergencyRefundHash(txHash);
+      persistPending("emergencyRefund", txHash);
+      await confirmSettlement(txHash);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not trigger the emergency refund.");
+      setMessage("");
+    } finally { setBusy(""); }
   }
 
   async function cancelCommitment() {
@@ -422,8 +447,9 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {pendingContract&&!item.contract_id&&<button className="secondary-wide" disabled={busy==="verify-contract"} onClick={retryContractRegistration}>{busy==="verify-contract"?"Verifying…":"Verify existing deployment"}</button>}
           {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM </a></div>}
           {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ("+registeredCount+"/"+members.length+") "}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
-          {isCreator&&item.contract_id&&!settled&&!pendingCancelHash&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":pendingSettlementHash?"Confirm settlement ":"Settle commitment "}</button>}
+          {isCreator&&item.contract_id&&!settled&&!pendingCancelHash&&!pendingEmergencyRefundHash&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":pendingSettlementHash?"Confirm settlement ":"Settle commitment "}</button>}
           {isCreator&&item.contract_id&&!settled&&(pendingCancelHash!==null||Date.now()<deadlineTime)&&<button className="secondary-wide" disabled={busy==="cancel"} onClick={cancelCommitment}>{busy==="cancel"?"Cancelling…":pendingCancelHash?"Confirm pending cancellation ":"Cancel commitment and refund deposits"}</button>}
+          {myMember?.deposit_status==="confirmed"&&item.contract_id&&!settled&&(pendingEmergencyRefundHash!==null||Date.now()>=deadlineTime+Number(item.review_period_hours)*3_600_000+7*24*60*60*1000)&&<button className="secondary-wide" disabled={busy==="emergency-refund"} onClick={emergencyRefundCommitment}>{busy==="emergency-refund"?"Requesting refund…":pendingEmergencyRefundHash?"Confirm pending emergency refund ":"Refund everyone if organiser is inactive"}</button>}
           {registrationTxHash&&<div className="contract-status"><a href={"https://stellar.expert/explorer/testnet/tx/"+registrationTxHash} target="_blank" rel="noreferrer">Wallet registration receipt </a></div>}
           {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM </a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC </a></div>}
           {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}
