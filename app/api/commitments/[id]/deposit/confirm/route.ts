@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Networks, rpc } from "@stellar/stellar-sdk";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const depositState = await server.queryContract(
       item.contract_id,
       "is_deposited",
-      { participant: user.wallet_address },
+      { participant: new Address(user.wallet_address) },
       Networks.TESTNET,
     );
     if (depositState.result !== true) return NextResponse.json({ error: "The escrow contract does not show a confirmed deposit for this wallet." }, { status: 400 });
