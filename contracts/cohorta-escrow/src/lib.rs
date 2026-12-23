@@ -479,7 +479,7 @@ mod test {
         token.mint(&outsider, &1_000);
 
         let attempt = client.try_deposit(&outsider);
-        assert!(matches!(attempt, Ok(Err(EscrowError::NotRegistered))));
+        assert!(matches!(attempt, Err(Ok(EscrowError::NotRegistered))));
 
         client.register_members(&admin, &soroban_sdk::vec![&env, outsider.clone()]);
         client.deposit(&outsider);

@@ -128,7 +128,6 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     try {
       const { deployCommitmentEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
-      const { deployCommitmentEscrow } = await import("@/lib/stellar-actions");
       const deployed = await deployCommitmentEscrow({
         signer,
         tokenContract: item.token_contract,
@@ -167,7 +166,6 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       const { ensureUsdcTrustline, depositIntoEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
-      const { ensureUsdcTrustline, depositIntoEscrow } = await import("@/lib/stellar-actions");
       const trustline = await ensureUsdcTrustline(address, signer);
       if (trustline.created) {
         setMessage("USDC trustline created. Get Testnet USDC from the Circle faucet, then return and deposit.");
@@ -258,7 +256,6 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       if (!prepareResponse.ok) throw new Error(prepared.error || "Could not prepare settlement.");
       const { settleEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
-      const { settleEscrow } = await import("@/lib/stellar-actions");
       const txHash = await settleEscrow(item.contract_id, signer, prepared.winners);
       setPendingSettlementHash(txHash);
       await confirmSettlement(txHash);
