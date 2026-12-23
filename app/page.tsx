@@ -9,7 +9,7 @@ export default function Home() {
       <div className="hero-copy">
         <span className="eyebrow">A SHARED PROMISE. A REAL REASON TO SHOW UP.</span>
         <h1>Commit together.<br/><em>Follow through.</em></h1>
-        <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Testnet deposits and shared rewards will open after escrow is verified.</p>
+        <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Deploy a Testnet escrow for your group and settle the result on Stellar.</p>
         <div className="hero-action-row">
           <Link className="primary-button" href="/start">Start a commitment <span>→</span></Link>
           <Link className="ghost-button" href="/how-it-works">See how it works</Link>
@@ -38,7 +38,7 @@ export default function Home() {
         <Link className="simple-step-link" href="/how-it-works"><article><span>3</span><h3>Follow through</h3><p>Submit evidence, review outcomes and settle the pool when testnet escrow is available.</p><em>See your commitments →</em></article></Link>
       </div>
       <section className="flynet-proof cohort-proof">
-        <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. When escrow is enabled, the Soroban contract will enforce the agreed settlement on Stellar.</p></div>
+        <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The Soroban contract enforces the agreed settlement and pays successful members automatically.</p></div>
         <div className="proof-list">
           <Link href="/start">✓ One commitment, one shared agreement <b>→</b></Link>
           <Link href="/how-it-works">✓ Evidence and peer review <b>→</b></Link>
