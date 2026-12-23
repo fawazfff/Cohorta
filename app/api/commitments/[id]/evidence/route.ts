@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
     const sql = getDb();
-    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
+    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
     if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const deadline = new Date(commitmentRows[0].deadline).getTime();
     const reviewCloses = deadline + Number(commitmentRows[0].review_period_hours) * 3_600_000;
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members." }, { status: 403 });
     if (appeal) {
-      if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses) {
+      if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses || commitmentRows[0].settlement_tx_hash || !["open", "review"].includes(commitmentRows[0].status)) {
         return NextResponse.json({ error: "An appeal is available only after a rejection and before the review window closes." }, { status: 409 });
       }
       const existing = await sql.query("SELECT id::text FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
