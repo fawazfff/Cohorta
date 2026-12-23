@@ -18,6 +18,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const body = await request.json();
     const evidenceUrl = String(body.evidenceUrl ?? "").trim();
     const objectKey = String(body.objectKey ?? "").trim();
+    const appeal = body.appeal === true;
     if (Boolean(evidenceUrl) === Boolean(objectKey)) return NextResponse.json({ error: "Provide one evidence link or one uploaded file." }, { status: 400 });
     if (objectKey) {
       if (!objectKey.startsWith("commitments/" + id + "/" + user.id + "/") || objectKey.includes("..") || objectKey.startsWith("/")) {
@@ -34,22 +35,45 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
     const sql = getDb();
-    const commitmentRows = await sql.query("SELECT deadline, status FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
+    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
     if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
-    if (commitmentRows[0].status !== "open" || new Date(commitmentRows[0].deadline).getTime() < Date.now()) return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
+    const deadline = new Date(commitmentRows[0].deadline).getTime();
+    const reviewCloses = deadline + Number(commitmentRows[0].review_period_hours) * 3_600_000;
+    const now = Date.now();
     const members = await sql.query(
-      "SELECT m.id::text FROM commitment_members m JOIN commitments c ON c.id = m.commitment_id WHERE m.commitment_id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' AND c.deadline > now() LIMIT 1",
+      "SELECT m.id::text, m.completion_status FROM commitment_members m WHERE m.commitment_id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
     );
-    if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members before the deadline." }, { status: 403 });
+    if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members." }, { status: 403 });
+    if (appeal) {
+      if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses) {
+        return NextResponse.json({ error: "An appeal is available only after a rejection and before the review window closes." }, { status: 409 });
+      }
+      const existing = await sql.query("SELECT id::text FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
+      if (!existing.length) return NextResponse.json({ error: "There is no rejected submission to appeal." }, { status: 409 });
+      const previousAppeals = await sql.query(
+        "SELECT COUNT(*)::int AS count FROM commitment_events WHERE commitment_id = $1::uuid AND event_type = 'evidence.appealed' AND details->>'submissionId' = $2",
+        [id, existing[0].id],
+      );
+      if (Number(previousAppeals[0]?.count ?? 0) >= 1) return NextResponse.json({ error: "This submission has already used its appeal." }, { status: 409 });
+      await sql.query("DELETE FROM verification_reviews WHERE submission_id = $1::uuid", [existing[0].id]);
+      if (commitmentRows[0].status === "open") {
+        await sql.query("UPDATE commitments SET status = 'review', updated_at = now() WHERE id = $1::uuid AND deadline <= now()", [id]);
+      }
+    } else if (commitmentRows[0].status !== "open" || now > deadline) {
+      return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
+    }
     const saved = await sql.query(
       "INSERT INTO evidence_submissions (commitment_id, member_id, evidence_url, object_key, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5) ON CONFLICT (member_id) DO UPDATE SET evidence_url = EXCLUDED.evidence_url, object_key = EXCLUDED.object_key, note = EXCLUDED.note, submitted_at = now(), review_status = 'pending' RETURNING id::text",
       [id, members[0].id, objectKey ? "/api/evidence/" : evidenceUrl, objectKey || null, note],
     );
     if (objectKey) await sql.query("UPDATE evidence_submissions SET evidence_url = $1 WHERE id = $2::uuid", ["/api/evidence/" + saved[0].id, saved[0].id]);
     await sql.query("UPDATE commitment_members SET completion_status = 'submitted' WHERE id = $1::uuid", [members[0].id]);
-    await sql.query("INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, 'evidence.submitted', $3::jsonb)", [id, user.id, JSON.stringify({ submissionId: saved[0].id })]);
-    return NextResponse.json({ ok: true, submissionId: saved[0].id });
+    await sql.query(
+      "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb)",
+      [id, user.id, appeal ? "evidence.appealed" : "evidence.submitted", JSON.stringify({ submissionId: saved[0].id })],
+    );
+    return NextResponse.json({ ok: true, submissionId: saved[0].id, appealed: appeal });
   } catch (error) {
     console.error("evidence submission failed", error);
     return NextResponse.json({ error: "Could not submit your evidence." }, { status: 503 });
