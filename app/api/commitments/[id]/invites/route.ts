@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "Enter a valid Stellar public wallet address, or leave it blank." }, { status: 400 });
     }
     const commitment = await getDb().query(
-      "SELECT id::text, deadline FROM commitments WHERE id = $1::uuid AND creator_id = $2::uuid AND visibility = 'invite_only' AND status = 'open' AND deadline > now() LIMIT 1",
+      "SELECT id::text, deadline FROM commitments WHERE id = $1::uuid AND creator_id = $2::uuid AND visibility = 'invite_only' AND status IN ('open','locked') AND deadline > now() LIMIT 1",
       [id, user.id],
     );
     if (!commitment.length) return NextResponse.json({ error: "This private commitment is no longer accepting invitations." }, { status: 409 });
