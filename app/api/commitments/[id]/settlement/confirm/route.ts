@@ -1,0 +1,99 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Networks, rpc } from "@stellar/stellar-sdk";
+import { getDb } from "@/lib/db";
+import { getSessionUser } from "@/lib/session";
+
+export const runtime = "nodejs";
+const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
+
+export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getSessionUser(request);
+    if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
+    const { id } = await context.params;
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    const body = await request.json();
+    const txHash = String(body.txHash ?? "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(txHash)) return NextResponse.json({ error: "Invalid settlement transaction hash." }, { status: 400 });
+
+    const sql = getDb();
+    const rows = await sql.query(
+      "SELECT id::text, creator_id::text, contract_id, deposit_amount::text, min_participants, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1",
+      [id],
+    );
+    const commitment = rows[0];
+    if (!commitment) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (commitment.creator_id !== user.id) return NextResponse.json({ error: "Only the organiser can confirm settlement." }, { status: 403 });
+    if (!commitment.contract_id) return NextResponse.json({ error: "Escrow has not been deployed." }, { status: 409 });
+    if (commitment.settlement_tx_hash) {
+      if (commitment.settlement_tx_hash === txHash) return NextResponse.json({ ok: true, alreadyConfirmed: true });
+      return NextResponse.json({ error: "This commitment has already been settled." }, { status: 409 });
+    }
+
+    const server = new rpc.Server(RPC_URL);
+    const transaction = await server.getTransaction(txHash);
+    if (transaction.status !== "SUCCESS") return NextResponse.json({ error: "The settlement transaction is not confirmed on Testnet." }, { status: 409 });
+    const summary = await server.queryContract(commitment.contract_id, "summary", {}, Networks.TESTNET);
+    const values = summary.result as unknown[];
+    if (!Array.isArray(values) || values.length !== 4 || values[2] !== true) {
+      return NextResponse.json({ error: "The escrow contract has not recorded a completed settlement." }, { status: 400 });
+    }
+
+    const members = await sql.query(
+      "SELECT id::text, user_id::text, deposit_status, completion_status FROM commitment_members WHERE commitment_id = $1::uuid AND deposit_status = 'confirmed' ORDER BY joined_at ASC",
+      [id],
+    );
+    if (members.length !== Number(values[0])) return NextResponse.json({ error: "The database participant count does not match the escrow contract." }, { status: 409 });
+
+    const winners = members.filter(member => member.completion_status === "approved");
+    const refunded = members.length < Number(commitment.min_participants) || winners.length === 0;
+    const deposit = Number(commitment.deposit_amount);
+    const forfeited = refunded ? 0 : (members.length - winners.length) * deposit;
+    const share = winners.length > 0 ? Math.floor((forfeited / winners.length) * 10_000_000) / 10_000_000 : 0;
+    const remainder = winners.length > 0 ? Math.round((forfeited - share * winners.length) * 10_000_000) / 10_000_000 : 0;
+
+    await sql.query(
+      "UPDATE commitments SET status = $1, settlement_tx_hash = $2, updated_at = now() WHERE id = $3::uuid AND settlement_tx_hash IS NULL",
+      [refunded ? "refunded" : "completed", txHash, id],
+    );
+
+    if (refunded) {
+      for (const member of members) {
+        await sql.query(
+          "INSERT INTO payout_records (commitment_id, user_id, amount, payout_type, status) VALUES ($1::uuid, $2::uuid, $3, 'refund', 'confirmed')",
+          [id, member.user_id, deposit],
+        );
+        await sql.query("UPDATE commitment_members SET deposit_status = 'refunded' WHERE id = $1::uuid", [member.id]);
+      }
+    } else {
+      for (let index = 0; index < winners.length; index++) {
+        const member = winners[index];
+        const reward = share + (index === 0 ? remainder : 0);
+        await sql.query(
+          "INSERT INTO payout_records (commitment_id, user_id, amount, payout_type, status) VALUES ($1::uuid, $2::uuid, $3, 'deposit_return', 'confirmed')",
+          [id, member.user_id, deposit],
+        );
+        if (reward > 0) {
+          await sql.query(
+            "INSERT INTO payout_records (commitment_id, user_id, amount, payout_type, status) VALUES ($1::uuid, $2::uuid, $3, 'reward_share', 'confirmed')",
+            [id, member.user_id, reward],
+          );
+        }
+      }
+      for (const member of members) {
+        if (!winners.some(winner => winner.id === member.id)) {
+          await sql.query("UPDATE commitment_members SET deposit_status = 'forfeited' WHERE id = $1::uuid", [member.id]);
+        }
+      }
+    }
+
+    await sql.query(
+      "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb, $5)",
+      [id, user.id, refunded ? "settlement.refunded" : "settlement.completed", JSON.stringify({ participantCount: members.length, winnerCount: winners.length }), txHash],
+    );
+    return NextResponse.json({ ok: true, refunded, participantCount: members.length, winnerCount: winners.length, txHash });
+  } catch (error) {
+    console.error("settlement confirmation failed", error);
+    return NextResponse.json({ error: "Could not confirm this settlement. Refresh and try again." }, { status: 503 });
+  }
+}
