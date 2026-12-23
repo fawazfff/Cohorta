@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const BUCKET = process.env.COHORTA_EVIDENCE_BUCKET || "cohorta-evidence";
@@ -33,10 +33,14 @@ export async function createEvidenceUploadUrl(key: string, contentType: string) 
 }
 
 export async function createEvidenceDownloadUrl(key: string) {
-  return getSignedUrl(getEvidenceStorage(), new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 300 });
+  return getSignedUrl(getEvidenceStorage(), new GetObjectCommand({ Bucket: BUCKET, Key: key, ResponseContentDisposition: "attachment", ResponseContentType: "application/octet-stream" }), { expiresIn: 300 });
 }
 
 export async function verifyEvidenceObject(key: string) {
   const result = await getEvidenceStorage().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
   return Number(result.ContentLength ?? 0);
+}
+
+export async function deleteEvidenceObject(key: string) {
+  await getEvidenceStorage().send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
 }
