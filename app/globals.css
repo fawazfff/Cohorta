@@ -724,25 +724,6 @@ body.page-leaving .page-curtain { pointer-events: all; transform: translateY(0);
 .not-found-card > p { max-width: 560px; color: rgba(23,22,18,.65); line-height: 1.55; }
 .not-found-actions { display: flex; gap: 14px; align-items: center; margin-top: 26px; }
 
-/* Party-mode easter egg: type "lunch" on any non-input screen */
-body.lunchie-party .brand-mark { animation: logo-party .5s ease-in-out 8 alternate; }
-body.lunchie-party .gift-card { animation: card-party .55s ease-in-out 7 alternate; }
-body.lunchie-party .buddy-character { animation: buddy-party .45s ease-in-out 9 alternate; }
-body.lunchie-party::after {
-  content: "✦  LUNCH MODE  ✦";
-  position: fixed;
-  inset: 12px auto auto 50%;
-  z-index: 119;
-  transform: translateX(-50%);
-  padding: 8px 12px;
-  border: 1px solid var(--ink);
-  border-radius: 999px;
-  background: var(--orange);
-  color: white;
-  font: 900 10px/1 var(--font-geist-mono),monospace;
-  letter-spacing: .1em;
-}
-
 /* More tactile hover finesse */
 .ghost-button,
 .secondary-action,
