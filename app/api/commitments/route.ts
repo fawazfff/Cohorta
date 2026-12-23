@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
       [user.id, title, description, deadline.toISOString(), amount.toFixed(7), tokenContract, maxParticipants, minParticipants, visibility, verificationMethod],
     );
     if (!rows.length) throw new Error("Commitment creation did not complete.");
+    const commitment = rows[0];
     return NextResponse.json({
       commitmentId: commitment.id, inviteCode: visibility === "link" ? commitment.invite_code : null,
       inviteUrl: visibility === "link" ? "/join/" + commitment.invite_code : null, depositStatus: "pending",
