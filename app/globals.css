@@ -2131,3 +2131,6 @@ button:disabled { cursor: not-allowed; }
 
 .brand-logo{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:contain}
 .footer .brand-logo{width:34px;height:34px;flex-basis:34px}
+
+.payout-summary{margin:34px 0;padding:20px 22px;background:var(--paper);border:1px solid var(--line);max-width:760px}
+.payout-summary h2{font-size:28px;letter-spacing:-.04em;margin:10px 0 16px}
