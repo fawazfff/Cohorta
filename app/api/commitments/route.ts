@@ -51,14 +51,13 @@ export async function POST(request: NextRequest) {
     }
 
     const tokenContract = process.env.STELLAR_TESTNET_USDC_CONTRACT || USDC_TESTNET_CONTRACT;
+    // Create the commitment, organiser membership and audit event in one SQL
+    // statement so an interrupted request cannot leave a half-created group.
     const rows = await getDb().query(
-      "INSERT INTO commitments (creator_id, title, description, deadline, deposit_amount, token_contract, network, max_participants, min_participants, visibility, verification_method, review_period_hours, status) VALUES ($1::uuid, $2, $3, $4, $5, $6, 'stellar-testnet', $7, $8, $9, $10, 24, 'open') RETURNING id::text, invite_code",
+      "WITH created AS (INSERT INTO commitments (creator_id, title, description, deadline, deposit_amount, token_contract, network, max_participants, min_participants, visibility, verification_method, review_period_hours, status) VALUES ($1::uuid, $2, $3, $4, $5, $6, 'stellar-testnet', $7, $8, $9, $10, 24, 'open') RETURNING id, invite_code), organiser AS (INSERT INTO commitment_members (commitment_id, user_id, role, deposit_status) SELECT id, $1::uuid, 'organizer', 'pending' FROM created RETURNING commitment_id), event AS (INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) SELECT created.id, $1::uuid, 'commitment.created', jsonb_build_object('title', $2::text, 'minParticipants', $8::int, 'maxParticipants', $7::int, 'amount', $5::numeric, 'visibility', $9::text) FROM created JOIN organiser ON organiser.commitment_id = created.id RETURNING commitment_id) SELECT created.id::text, created.invite_code FROM created JOIN organiser ON organiser.commitment_id = created.id JOIN event ON event.commitment_id = created.id",
       [user.id, title, description, deadline.toISOString(), amount.toFixed(7), tokenContract, maxParticipants, minParticipants, visibility, verificationMethod],
     );
-    const commitment = rows[0];
-    const sql = getDb();
-    await sql.query("INSERT INTO commitment_members (commitment_id, user_id, role, deposit_status) VALUES ($1::uuid, $2::uuid, 'organizer', 'pending')", [commitment.id, user.id]);
-    await sql.query("INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, 'commitment.created', $3::jsonb)", [commitment.id, user.id, JSON.stringify({ title, minParticipants, maxParticipants, amount, visibility })]);
+    if (!rows.length) throw new Error("Commitment creation did not complete.");
     return NextResponse.json({
       commitmentId: commitment.id, inviteCode: visibility === "link" ? commitment.invite_code : null,
       inviteUrl: visibility === "link" ? "/join/" + commitment.invite_code : null, depositStatus: "pending",
