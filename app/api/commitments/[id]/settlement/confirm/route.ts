@@ -9,7 +9,7 @@ const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.
 const USDC_UNITS = BigInt(10_000_000);
 
 function toUsdcUnits(value: string): bigint {
-  const match = /^(\\d+)(?:\\.(\\d{1,7}))?$/.exec(value.trim());
+  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(value.trim());
   if (!match) throw new Error("The stored commitment deposit has an invalid USDC amount.");
   return BigInt(match[1]) * USDC_UNITS + BigInt((match[2] ?? "").padEnd(7, "0"));
 }
