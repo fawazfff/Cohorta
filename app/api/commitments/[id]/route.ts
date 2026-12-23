@@ -29,24 +29,26 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       [id, user.id],
     ) : [];
     let registrationStatus = false;
+    let registeredCount = 0;
     if (user && rows[0].joined && rows[0].contract_id) {
       try {
-        const registration = await new rpc.Server(RPC_URL).queryContract(
-          rows[0].contract_id,
-          "is_registered",
-          { participant: new Address(user.wallet_address) },
-          Networks.TESTNET,
-        );
+        const server = new rpc.Server(RPC_URL);
+        const [registration, count] = await Promise.all([
+          server.queryContract(rows[0].contract_id, "is_registered", { participant: new Address(user.wallet_address) }, Networks.TESTNET),
+          server.queryContract(rows[0].contract_id, "registered_count", {}, Networks.TESTNET),
+        ]);
         registrationStatus = registration.result === true;
+        registeredCount = Number(count.result ?? 0);
       } catch {
         registrationStatus = false;
+        registeredCount = 0;
       }
     }
     const payouts = user ? await getDb().query(
       "SELECT payout_type, amount::text, status FROM payout_records WHERE commitment_id = $1::uuid AND user_id = $2::uuid ORDER BY created_at ASC",
       [id, user.id],
     ) : [];
-    return NextResponse.json({ commitment: rows[0], members, evidence, payouts, registrationStatus, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
+    return NextResponse.json({ commitment: rows[0], members, evidence, payouts, registrationStatus, registeredCount, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
   } catch (error) {
     console.error("commitment detail failed", error);
     return NextResponse.json({ error: "Could not load this commitment." }, { status: 503 });
