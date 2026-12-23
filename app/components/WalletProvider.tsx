@@ -1,13 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 type WalletContextValue = {
   address: string | null;
   connecting: boolean;
+  authenticated: boolean;
   error: string | null;
   connect: () => Promise<void>;
-  disconnect: () => void;
+  disconnect: () => Promise<void>;
 };
 
 const WalletContext = createContext<WalletContextValue | null>(null);
@@ -18,27 +19,70 @@ async function getKit() {
     import("@stellar-wallets-kit/kit"),
     import("@stellar-wallets-kit/kit/modules/utils"),
   ]);
+  const { Networks } = await import("@stellar/stellar-sdk");
   if (!kitReady) {
     StellarWalletsKit.init({ modules: defaultModules() });
+    StellarWalletsKit.setNetwork(Networks.TESTNET);
     kitReady = true;
   }
-  const { Networks } = await import("@stellar/stellar-sdk");
-  StellarWalletsKit.setNetwork(Networks.TESTNET);
-  return StellarWalletsKit;
+  return { kit: StellarWalletsKit, networkPassphrase: Networks.TESTNET };
 }
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/session", { credentials: "same-origin" })
+      .then((response) => response.json())
+      .then((data) => {
+        if (!active || !data.user) return;
+        setAddress(data.user.address);
+        setAuthenticated(true);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   const connect = useCallback(async () => {
     setConnecting(true);
     setError(null);
     try {
-      const kit = await getKit();
-      const result = await kit.authModal();
-      setAddress(result.address);
+      const { kit, networkPassphrase } = await getKit();
+      const selected = await kit.authModal();
+      const walletAddress = selected.address;
+
+      const challengeResponse = await fetch("/api/auth/challenge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: walletAddress }),
+      });
+      const challenge = await challengeResponse.json();
+      if (!challengeResponse.ok) throw new Error(challenge.error || "Could not start wallet verification.");
+
+      const signed = await kit.signTransaction(challenge.xdr, {
+        address: walletAddress,
+        networkPassphrase,
+      });
+      if (!signed.signedTxXdr) throw new Error("The wallet did not return a signed verification request.");
+
+      const verifyResponse = await fetch("/api/auth/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId: challenge.challengeId,
+          address: walletAddress,
+          signedXdr: signed.signedTxXdr,
+        }),
+      });
+      const verification = await verifyResponse.json();
+      if (!verifyResponse.ok) throw new Error(verification.error || "Wallet ownership could not be verified.");
+
+      setAddress(walletAddress);
+      setAuthenticated(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Wallet connection was cancelled or failed.");
     } finally {
@@ -46,12 +90,24 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const disconnect = useCallback(() => {
+  const disconnect = useCallback(async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+      const { kit } = await getKit();
+      await kit.disconnect();
+    } catch {
+      // The server session is still cleared locally below.
+    }
     setAddress(null);
+    setAuthenticated(false);
     setError(null);
   }, []);
 
-  const value = useMemo(() => ({ address, connecting, error, connect, disconnect }), [address, connecting, error, connect, disconnect]);
+  const value = useMemo(
+    () => ({ address, connecting, authenticated, error, connect, disconnect }),
+    [address, connecting, authenticated, error, connect, disconnect],
+  );
+
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
