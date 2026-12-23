@@ -14,6 +14,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     if (!rows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    const inviteCode = request.nextUrl.searchParams.get("code");
+    if (rows[0].visibility === "invite_only" && !rows[0].joined && inviteCode !== rows[0].invite_code) {
+      return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    }
     const members = await getDb().query(
       "SELECT m.id::text, m.user_id::text, u.display_name, m.role, m.deposit_status, m.deposit_tx_hash, m.completion_status, m.joined_at FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
       [id],
