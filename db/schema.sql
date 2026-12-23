@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS commitments (
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','locked','review','completed','cancelled','refunded')),
   invite_code TEXT NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(12),'hex'),
   contract_id TEXT,
+  contract_deploy_tx_hash TEXT,
+  settlement_tx_hash TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -122,3 +124,5 @@ CREATE INDEX IF NOT EXISTS wallet_auth_challenges_expiry_idx ON wallet_auth_chal
 CREATE INDEX IF NOT EXISTS commitment_invites_commitment_idx ON commitment_invites(commitment_id);
 
 ALTER TABLE evidence_submissions ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS contract_deploy_tx_hash TEXT;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS settlement_tx_hash TEXT;
