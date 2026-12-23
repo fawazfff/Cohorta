@@ -71,7 +71,7 @@ export default function DashboardClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title, description, depositAmount: amount, maxParticipants: max, minParticipants: min,
-          deadline, visibility, verificationMethod: verification,
+          deadline: new Date(deadline + "T23:59:59").toISOString(), visibility, verificationMethod: verification,
         }),
       });
       const result = await response.json();
@@ -137,7 +137,7 @@ export default function DashboardClient() {
       <div className="modal-head"><div><span className="micro-label">START SOMETHING TOGETHER</span><h2>New commitment</h2><p>Everyone agrees to these terms before depositing.</p></div><button type="button" className="modal-close" onClick={()=>setShowCreate(false)}>×</button></div>
       <label>What are you committing to?<input required minLength={4} maxLength={80} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Run three times every week"/></label>
       <label>Describe what success looks like<textarea required minLength={8} maxLength={800} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Be specific so the whole group understands the goal."/></label>
-      <div className="form-two"><label>Deposit per person<input required type="number" min="0.1" max="1000" step="0.1" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Group limit<select value={max} onChange={e=>setMax(e.target.value)}>{[3,4,5,6,8,10,15,20].map(n=><option key={n} value={n}>{n} people</option>)}</select></label></div>
+      <div className="form-two"><label>Deposit per person<input required type="number" min="0.1" max="1000" step="0.1" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Group limit<select value={max} onChange={e=>{const next=e.target.value;setMax(next);if(Number(min)>Number(next))setMin(next)}}>{[3,4,5,6,8,10,15,20].map(n=><option key={n} value={n}>{n} people</option>)}</select></label></div>
       <div className="form-two"><label>Minimum group size<select value={min} onChange={e=>setMin(e.target.value)}>{[2,3,4,5].filter(n=>n<=Number(max)).map(n=><option key={n} value={n}>{n} people</option>)}</select></label><label>Deadline<input required type="date" min={new Date(Date.now()+86400000).toISOString().slice(0,10)} value={deadline} onChange={e=>setDeadline(e.target.value)}/></label></div>
       <div className="form-two"><label>Who can join?<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="link">Anyone with the link</option><option value="invite_only">Invite only</option></select></label><label>How is success checked?<select value={verification} onChange={e=>setVerification(e.target.value)}><option value="evidence">Evidence + peer review</option><option value="organizer">Organiser approval</option><option value="peer_vote">Peer vote</option></select></label></div>
       <div className="modal-estimate"><span>Maximum pool if everyone deposits</span><b>{money(Number(amount||0)*Number(max||0))} USDC</b></div>
