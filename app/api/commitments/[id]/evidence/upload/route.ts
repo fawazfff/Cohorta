@@ -23,14 +23,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const filename = safeEvidenceFilename(String(body.filename ?? ""));
     const contentType = String(body.contentType ?? "").toLowerCase();
     const size = Number(body.size);
+    const appeal = body.appeal === true;
     if (!ALLOWED_TYPES.has(contentType)) return NextResponse.json({ error: "Upload a JPG, PNG, WebP, MP4 or PDF file." }, { status: 415 });
     if (!Number.isSafeInteger(size) || size < 1 || size > MAX_BYTES) return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
     const rows = await getDb().query(
-      "SELECT c.status, c.deadline FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
+      "SELECT c.status, c.deadline, c.review_period_hours, m.completion_status FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
     );
-    if (!rows.length || rows[0].status !== "open" || new Date(rows[0].deadline).getTime() < Date.now()) {
-      return NextResponse.json({ error: "Only deposited members can upload evidence before the deadline." }, { status: 403 });
+    if (!rows.length) return NextResponse.json({ error: "Only deposited members can upload evidence." }, { status: 403 });
+    const deadline = new Date(rows[0].deadline).getTime();
+    const now = Date.now();
+    const reviewCloses = deadline + Number(rows[0].review_period_hours) * 3_600_000;
+    const allowed = appeal
+      ? rows[0].completion_status === "rejected" && now >= deadline && now <= reviewCloses
+      : rows[0].status === "open" && now <= deadline;
+    if (!allowed) {
+      return NextResponse.json({ error: appeal ? "The appeal window is not open." : "Only deposited members can upload evidence before the deadline." }, { status: 403 });
     }
     const objectKey = "commitments/" + id + "/" + user.id + "/" + randomUUID() + "-" + filename;
     const uploadUrl = await createEvidenceUploadUrl(objectKey, contentType);
