@@ -15,6 +15,7 @@ import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
 export type WalletSigner = {
   address: string;
   signTransaction: (xdr: string, options?: { address?: string; networkPassphrase?: string; submit?: boolean; submitUrl?: string }) => Promise<{ signedTxXdr: string; signerAddress?: string }>;
+  signAuthEntry: (authEntry: string, options?: { address?: string; networkPassphrase?: string }) => Promise<{ signedAuthEntry: string; signerAddress?: string }>;
 };
 
 const RPC_URL = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
@@ -128,7 +129,6 @@ export async function deployCommitmentEscrow(input: {
       networkPassphrase: NETWORK,
       publicKey: input.signer.address,
       signTransaction: input.signer,
-      simulate: false,
       timeoutInSeconds: 120,
     },
   );
