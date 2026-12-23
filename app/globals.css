@@ -2012,3 +2012,24 @@ button:disabled { cursor: not-allowed; }
 @media(max-width:1050px){.app-sidebar{width:210px;flex-basis:210px}.app-topbar{padding:0 25px}.workspace-content{padding:35px 25px}.commitment-row{gap:10px}.commitment-participants{width:85px}.commitment-deadline{width:80px}}
 @media(max-width:760px){.app-sidebar{width:64px;flex-basis:64px;padding:20px 8px}.app-brand{padding:0 8px 35px}.app-brand b,.sidebar-label,.side-nav button:not(.active),.side-nav button.active{font-size:0}.side-nav button{justify-content:center;padding:0}.side-icon{font-size:17px}.side-nav button.active .side-icon{font-size:17px}.side-count,.sidebar-bottom .network-card,.profile-mini span:not(.profile-avatar){display:none}.profile-mini{justify-content:center;padding:14px 0 0}.app-topbar{height:62px;padding:0 15px}.breadcrumbs{font-size:9px}.topbar-actions{gap:12px}.testnet-tag{display:none}.wallet-button{font-size:9px;padding:9px}.workspace-content{padding:29px 15px}.welcome-row{align-items:flex-start;flex-direction:column}.welcome-row h1{font-size:25px}.create-button{align-self:flex-start}.stat-grid{grid-template-columns:1fr;gap:9px;margin-bottom:30px}.stat-card{min-height:100px;padding:15px 17px}.stat-card>strong{font-size:24px;margin-top:8px}.commitment-row{display:grid;grid-template-columns:36px 1fr auto;gap:10px;padding:14px 10px}.commitment-name{min-width:0}.commitment-name p{max-width:100%}.commitment-participants,.commitment-pool,.commitment-deadline{display:none}.commit-status{font-size:7px;padding:5px}.row-open{grid-column:3;grid-row:1}.detail-grid{grid-template-columns:1fr}.detail-heading{gap:10px}.detail-heading h1{font-size:25px}.detail-main-card,.detail-side-card{padding:18px}.form-two{grid-template-columns:1fr;gap:0}.create-modal{padding:22px}.activity-row{padding:15px 12px}.activity-amount{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.commitment-row,.modal-backdrop,.create-modal,.wallet-modal,.toast-message{animation:none!important}}
+
+/* Cohorta workspace translated into the LunchDrop visual language */
+.app-frame{background:var(--cream);color:var(--ink)}
+.app-sidebar,.app-topbar,.stat-card,.commitment-row,.detail-main-card,.detail-side-card,.activity-list,.create-modal,.wallet-modal{background:var(--paper);border-color:var(--line)}
+.app-sidebar{border-right:1px solid var(--line)}
+.app-topbar{border-bottom:1px solid var(--line)}
+.app-brand .brand-mark{background:var(--ink);color:var(--yellow);border-radius:50% 50% 45% 55%}
+.button-blue,.primary-wide{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:4px 4px 0 var(--yellow)}
+.button-blue:hover,.primary-wide:hover{background:#302d24;box-shadow:7px 7px 0 var(--yellow)}
+.secondary-wide,.wallet-button,.back-link{border-color:var(--ink);color:var(--ink)}
+.stat-card,.detail-main-card,.detail-side-card{border-radius:14px;box-shadow:5px 5px 0 rgba(23,22,18,.07)}
+.commitment-row{border-color:var(--line)}
+.commitment-row:hover{background:#fff8d6}
+.commitment-symbol{background:var(--yellow);color:var(--ink);border-radius:10px}
+.commit-status.in-progress{background:#fff0a5;color:var(--ink)}
+.commit-status.open{background:#edf8ee;color:#397643}
+.commit-status.review{background:#fff0e7;color:#9b4b24}
+.modal-backdrop{background:rgba(23,22,18,.62)}
+.modal-estimate{background:#fff8d6}
+.toast-message{background:var(--ink);border:1px solid var(--ink);box-shadow:5px 5px 0 var(--yellow)}
+@media(prefers-reduced-motion:reduce){.app-frame *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
