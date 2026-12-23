@@ -137,3 +137,6 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS api_rate_limits_updated_at_idx ON api_rate_limits(updated_at);
+
+-- Store the Soroban transaction receipt for each peer vote.
+ALTER TABLE verification_reviews ADD COLUMN IF NOT EXISTS tx_hash TEXT UNIQUE;
