@@ -489,7 +489,7 @@ mod test {
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.register_members(&admin, &soroban_sdk::vec![&env, alice.clone()]);
         assert_eq!(client.registered_count(), 2);
-        assert!(matches!(client.try_deposit(&alice), Ok(Err(EscrowError::MinimumNotMet))));
+        assert!(matches!(client.try_deposit(&alice), Err(Ok(EscrowError::MinimumNotMet))));
 
         client.register_members(&admin, &soroban_sdk::vec![&env, bob.clone()]);
         assert_eq!(client.registered_count(), 3);
