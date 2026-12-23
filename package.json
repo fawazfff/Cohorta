@@ -28,11 +28,11 @@
     "typescript": "^5.8.3"
   },
   "overrides": {
-    "axios": "^1.21.0",
+    "axios": "^1.20.1",
     "es-toolkit": "^1.53.1",
-    "postcss": "^8.5.35",
+    "postcss": "^8.5.23",
     "semver": "^7.8.6",
-    "stream-json": "^3.6.0",
+    "stream-json": "^3.5.1",
     "uuid": "^11.1.1",
     "zod": "^4.6.7"
   }
