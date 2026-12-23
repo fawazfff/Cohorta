@@ -22,10 +22,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     if (commitmentRows[0].status !== "open" || new Date(commitmentRows[0].deadline).getTime() < Date.now()) return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
     const members = await sql.query(
-      "SELECT id::text FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid AND deposit_status = 'confirmed' LIMIT 1",
+      "SELECT m.id::text FROM commitment_members m JOIN commitments c ON c.id = m.commitment_id WHERE m.commitment_id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' AND c.deadline > now() LIMIT 1",
       [id, user.id],
     );
-    if (!members.length) return NextResponse.json({ error: "Evidence opens after your Testnet deposit is confirmed." }, { status: 403 });
+    if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members before the deadline." }, { status: 403 });
     const saved = await sql.query(
       "INSERT INTO evidence_submissions (commitment_id, member_id, evidence_url, note) VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT (member_id) DO UPDATE SET evidence_url = EXCLUDED.evidence_url, note = EXCLUDED.note, submitted_at = now(), review_status = 'pending' RETURNING id::text",
       [id, members[0].id, evidenceUrl, note],
