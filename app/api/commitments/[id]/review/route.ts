@@ -23,7 +23,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const item = rows[0];
     if (!item) return NextResponse.json({ error: "Submission not found or you are not part of this group." }, { status: 404 });
     if (item.submitter_user_id === user.id) return NextResponse.json({ error: "You cannot review your own submission." }, { status: 403 });
-    if (item.reviewer_deposit_status !== "confirmed") return NextResponse.json({ error: "Only deposited group members can review evidence." }, { status: 403 });
+    const organiserReview = item.verification_method === "organizer" && item.reviewer_role === "organizer";
+    if (item.reviewer_deposit_status !== "confirmed" && !organiserReview) return NextResponse.json({ error: "Only deposited group members can review evidence." }, { status: 403 });
     const reviewOpens = new Date(item.deadline).getTime();
     const reviewCloses = reviewOpens + Number(item.review_period_hours) * 3_600_000;
     if (Date.now() < reviewOpens || Date.now() > reviewCloses) return NextResponse.json({ error: "The evidence review window is not open." }, { status: 409 });
