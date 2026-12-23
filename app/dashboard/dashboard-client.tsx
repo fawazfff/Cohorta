@@ -15,10 +15,10 @@ type EventItem = { id: string; event_type: string; created_at: string; commitmen
 const money = (value: string | number) => Number(value).toFixed(2);
 const dateLabel = (value: string) => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const nav = [
-  { href: "/dashboard", label: "Overview", icon: "⌂" },
-  { href: "/dashboard?tab=mine", label: "My commitments", icon: "◫" },
-  { href: "/explore", label: "Explore groups", icon: "◎" },
-  { href: "/dashboard?tab=activity", label: "Activity", icon: "↗" },
+  { href: "/dashboard", label: "Overview" },
+  { href: "/dashboard?tab=mine", label: "My commitments" },
+  { href: "/explore", label: "Explore groups" },
+  { href: "/dashboard?tab=activity", label: "Activity", icon: "" },
 ];
 
 export default function DashboardClient() {
@@ -97,7 +97,7 @@ export default function DashboardClient() {
         <div className="wallet-gate-mark"><Image src="/cohorta-mark.svg" alt="" width={50} height={50}/></div>
         <h1>Start with your wallet.</h1>
         <p>Connect and verify your Stellar wallet to create commitments, join groups and track your progress.</p>
-        <button className="primary-wide" disabled={connecting} onClick={connect}>{connecting ? "Connecting…" : "Connect a Stellar wallet"} <span>↗</span></button>
+        <button className="primary-wide" disabled={connecting} onClick={connect}>{connecting ? "Connecting…" : "Connect a Stellar wallet"} <span></span></button>
         <small>Choose Varial (formerly Freighter), xBull, LOBSTR or another supported wallet. You&apos;ll sign a testnet verification request. It does not transfer funds.</small>
         {walletError && <p className="wallet-gate-error">{walletError}</p>}
         <Link className="gate-back-link" href="/">Back to Cohorta</Link>
@@ -109,27 +109,27 @@ export default function DashboardClient() {
     <aside className="app-sidebar">
       <Link className="app-brand" href="/"><span className="brand-mark brand-logo-mark"><Image src="/cohorta-mark.svg" alt="" width={36} height={36}/></span><b>cohorta</b></Link>
       <div className="sidebar-label">WORKSPACE</div>
-      <nav className="side-nav">{nav.map(item => <Link key={item.href} href={item.href} className={(item.label==="Overview"&&tab==="overview")||(item.label==="My commitments"&&tab==="mine")||(item.label==="Activity"&&tab==="activity")?"active":""}><span className="side-icon">{item.icon}</span>{item.label}</Link>)}</nav>
+      <nav className="side-nav">{nav.map(item => <Link key={item.href} href={item.href} className={(item.label==="Overview"&&tab==="overview")||(item.label==="My commitments"&&tab==="mine")||(item.label==="Activity"&&tab==="activity")?"active":""}>{item.label}</Link>)}</nav>
       <div className="sidebar-bottom">
         <div className="network-card"><span className="network-pulse"/><div><b>Stellar Testnet</b><small>Test funds only</small></div></div>
-        <div className="profile-mini"><span className="profile-avatar">c</span><span><b>Your wallet</b><small>{address?.slice(0,5)}…{address?.slice(-4)}</small></span><button onClick={disconnect} aria-label="Disconnect wallet">↗</button></div>
+        <div className="profile-mini"><span className="profile-avatar">c</span><span><b>Your wallet</b><small>{address?.slice(0,5)}…{address?.slice(-4)}</small></span><button onClick={disconnect}>Disconnect</button></div>
       </div>
     </aside>
 
     <section className="app-main">
-      <header className="app-topbar"><div className="breadcrumbs"><Link href="/">Cohorta</Link><b>/</b><strong>{tab==="mine"?"My commitments":tab==="activity"?"Activity":"Overview"}</strong></div><div className="topbar-actions"><span className="testnet-tag"><i/> TESTNET</span><button className="wallet-button" onClick={()=>setShowCreate(true)}>New commitment <span>＋</span></button></div></header>
+      <header className="app-topbar"><div className="breadcrumbs"><Link href="/">Cohorta</Link><b>/</b><strong>{tab==="mine"?"My commitments":tab==="activity"?"Activity":"Overview"}</strong></div><div className="topbar-actions"><span className="testnet-tag"><i/> TESTNET</span><button className="wallet-button" onClick={()=>setShowCreate(true)}>New commitment</button></div></header>
       <div className="workspace-content">
-        <div className="welcome-row"><div><span className="eyebrow"><span className="eyebrow-line"/> YOUR COMMITMENT SPACE</span><h1>{tab==="overview"?"Good things happen when you show up.":tab==="mine"?"Your commitments.":"Your activity."}</h1><p>{tab==="overview"?"Keep your word, keep each other going.":tab==="mine"?"The promises you've made with your people.":"A record of what happens across your groups."}</p></div><button className="button button-blue create-button" onClick={()=>setShowCreate(true)}>New commitment <span>＋</span></button></div>
+        <div className="welcome-row"><div><span className="eyebrow"><span className="eyebrow-line"/> YOUR COMMITMENT SPACE</span><h1>{tab==="overview"?"Good things happen when you show up.":tab==="mine"?"Your commitments.":"Your activity."}</h1><p>{tab==="overview"?"Keep your word, keep each other going.":tab==="mine"?"The promises you've made with your people.":"A record of what happens across your groups."}</p></div><button className="button button-blue create-button" onClick={()=>setShowCreate(true)}>New commitment</button></div>
 
         {tab==="overview"&&<div className="stat-grid"><div className="stat-card"><span>YOUR GROUPS</span><strong>{String(items.length).padStart(2,"0")}</strong><small>Commitments you&apos;re part of</small></div><div className="stat-card"><span>CONFIRMED TEST USDC</span><strong>{money(pool)} <em>USDC</em></strong><small>Recorded deposits only</small></div><div className="stat-card"><span>PEOPLE IN YOUR GROUPS</span><strong>{String(items.reduce((sum,item)=>sum+item.member_count,0)).padStart(2,"0")}</strong><small>Group members</small></div></div>}
 
-        <div className="content-section-head"><div><span className="micro-label">{tab==="activity"?"RECENT EVENTS":"YOUR GROUPS"}</span><h2>{tab==="activity"?"Recent activity":tab==="mine"?"All your commitments":"Your commitments"}</h2></div><Link className="quiet-link" href="/explore">Explore groups <span>↗</span></Link></div>
+        <div className="content-section-head"><div><span className="micro-label">{tab==="activity"?"RECENT EVENTS":"YOUR GROUPS"}</span><h2>{tab==="activity"?"Recent activity":tab==="mine"?"All your commitments":"Your commitments"}</h2></div><Link className="quiet-link" href="/explore">Explore groups <span></span></Link></div>
         {notice&&<p className="workspace-notice" role="status">{notice}</p>}
         {loading?<div className="loading-state"><span className="loading-dot"/> Loading your workspace…</div>:tab==="activity"?(
-          events.length===0?<div className="empty-state"><span>↗</span><h3>No activity yet</h3><p>When you create or join a commitment, its activity will appear here.</p></div>:
-          <div className="activity-list">{events.map(item=><div className="activity-row" key={item.id}><span className="activity-dot blue"/><div><b>{item.event_type.replaceAll("."," ")}</b><small>{item.commitment_title} · {dateLabel(item.created_at)}</small></div>{item.tx_hash?<a href={"https://stellar.expert/explorer/testnet/tx/"+item.tx_hash} target="_blank" rel="noreferrer">View transaction ↗</a>:<span className="activity-amount">App event</span>}</div>)}</div>
-        ):items.length===0?<div className="empty-state"><span>◫</span><h3>No commitments yet</h3><p>Create your first commitment or find a group to join.</p><button className="button button-blue" onClick={()=>setShowCreate(true)}>Create commitment <span>＋</span></button></div>:
-        <div className="commitment-list">{items.map(item=><article className="commitment-row" key={item.id}><div className="commitment-symbol">{item.title.slice(0,1).toUpperCase()}</div><div className="commitment-name"><span>{item.id.slice(0,8).toUpperCase()}</span><h3>{item.title}</h3><p>{item.description}</p></div><div className="commitment-participants"><span>{item.member_count} / {item.max_participants} people</span><small>{item.funded_count} deposits confirmed</small></div><div className="commitment-pool"><b>{money(Number(item.deposit_amount)*item.funded_count)} <small>USDC</small></b><span>{money(item.deposit_amount)} each</span></div><div className="commitment-deadline"><span>DEADLINE</span><b>{dateLabel(item.deadline)}</b></div><span className={"commit-status "+item.status}>{item.status}</span><Link className="row-open" href={"/commitments/"+item.id} aria-label={"Open "+item.title}>↗</Link></article>)}</div>}
+          events.length===0?<div className="empty-state"><h3>No activity yet</h3><p>When you create or join a commitment, its activity will appear here.</p></div>:
+          <div className="activity-list">{events.map(item=><div className="activity-row" key={item.id}><span className="activity-dot blue"/><div><b>{item.event_type.replaceAll("."," ")}</b><small>{item.commitment_title} · {dateLabel(item.created_at)}</small></div>{item.tx_hash?<a href={"https://stellar.expert/explorer/testnet/tx/"+item.tx_hash} target="_blank" rel="noreferrer">View transaction </a>:<span className="activity-amount">App event</span>}</div>)}</div>
+        ):items.length===0?<div className="empty-state"><h3>No commitments yet</h3><p>Create your first commitment or find a group to join.</p><button className="button button-blue" onClick={()=>setShowCreate(true)}>Create commitment</button></div>:
+        <div className="commitment-list">{items.map(item=><article className="commitment-row" key={item.id}><div className="commitment-symbol">{item.title.slice(0,1).toUpperCase()}</div><div className="commitment-name"><span>{item.id.slice(0,8).toUpperCase()}</span><h3>{item.title}</h3><p>{item.description}</p></div><div className="commitment-participants"><span>{item.member_count} / {item.max_participants} people</span><small>{item.funded_count} deposits confirmed</small></div><div className="commitment-pool"><b>{money(Number(item.deposit_amount)*item.funded_count)} <small>USDC</small></b><span>{money(item.deposit_amount)} each</span></div><div className="commitment-deadline"><span>DEADLINE</span><b>{dateLabel(item.deadline)}</b></div><span className={"commit-status "+item.status}>{item.status}</span><Link className="row-open" href={"/commitments/"+item.id} aria-label={"Open "+item.title}>Open</Link></article>)}</div>}
         <p className="preview-disclaimer">Testnet only. Deposits are disabled until the Cohorta escrow contract is deployed and independently verified.</p>
       </div>
     </section>
@@ -143,7 +143,7 @@ export default function DashboardClient() {
       <div className="form-two"><label>Who can join?<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="link">Anyone with the link</option><option value="invite_only">Invite only</option></select></label><label>How is success checked?<select value={verification} onChange={e=>setVerification(e.target.value)}><option value="evidence">Evidence + peer review</option><option value="organizer">Organiser approval</option><option value="peer_vote">Peer vote</option></select></label></div>
       <div className="modal-estimate"><span>Maximum pool if everyone deposits</span><b>{money(Number(amount||0)*Number(max||0))} USDC</b></div>
       <p className="modal-footnote">This saves the agreement and creates an invite link. It does not move funds. All deposits are disabled until escrow is deployed.</p>
-      <div className="modal-actions"><button type="button" className="secondary-wide" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-wide" disabled={saving}>{saving?"Saving…":"Create commitment ↗"}</button></div>
+      <div className="modal-actions"><button type="button" className="secondary-wide" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-wide" disabled={saving}>{saving?"Saving…":"Create commitment "}</button></div>
     </form></div>}
   </main>;
 }

@@ -52,14 +52,14 @@ export default function InviteManager({ commitmentId }: { commitmentId: string }
     <div className="invite-manager-heading"><div><span className="micro-label">PRIVATE INVITATIONS</span><h2>Invite people individually</h2><p>Each link works once. You can optionally lock it to a specific Stellar wallet.</p></div></div>
     <form className="invite-create-form" onSubmit={createInvite}>
       <label>Recipient wallet (optional)<input value={walletAddress} onChange={event => setWalletAddress(event.target.value.toUpperCase())} placeholder="G... wallet address" spellCheck={false} autoCapitalize="off" /></label>
-      <button className="primary-wide" disabled={creating}>{creating ? "Creating link…" : "Create personal invite ↗"}</button>
+      <button className="primary-wide" disabled={creating}>{creating ? "Creating link…" : "Create personal invite "}</button>
     </form>
     {error && <p className="wallet-gate-error">{error}</p>}
     {notice && <p className="workspace-notice">{notice}</p>}
     <div className="invite-list">
       {loading ? <p className="muted-note">Loading invitations…</p> : invites.length === 0 ? <p className="muted-note">No personal invitations yet.</p> : invites.map(invite => <div className="invite-row" key={invite.invite_code}>
         <div><b>{invite.invited_wallet_address ? invite.invited_wallet_address.slice(0, 8) + "…" + invite.invited_wallet_address.slice(-5) : "Anyone with this personal link"}</b><small>{invite.used_count >= invite.max_uses ? "Used" : "Ready to use"} · One-time link</small></div>
-        <button className="secondary-wide" type="button" disabled={invite.used_count >= invite.max_uses} onClick={() => copy(invite.invite_code)}>{invite.used_count >= invite.max_uses ? "Used" : "Copy link ↗"}</button>
+        <button className="secondary-wide" type="button" disabled={invite.used_count >= invite.max_uses} onClick={() => copy(invite.invite_code)}>{invite.used_count >= invite.max_uses ? "Used" : "Copy link "}</button>
       </div>)}
     </div>
   </section>;
