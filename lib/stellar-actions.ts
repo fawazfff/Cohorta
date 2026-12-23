@@ -134,6 +134,7 @@ export async function deployCommitmentEscrow(input: {
       networkPassphrase: NETWORK,
       publicKey: input.signer.address,
       signTransaction: input.signer,
+      simulate: false,
       timeoutInSeconds: 120,
     },
   );
