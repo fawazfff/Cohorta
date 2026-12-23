@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     const item = rows[0];
     if (!item) return NextResponse.json({ error: "Submission not found or you are not part of this group." }, { status: 404 });
-    if (item.settlement_tx_hash || !["open", "review"].includes(item.status)) {
+    if (item.settlement_tx_hash || !["open", "locked", "review"].includes(item.status)) {
       return NextResponse.json({ error: "This commitment is no longer accepting evidence reviews." }, { status: 409 });
     }
     if (item.submitter_user_id === user.id) return NextResponse.json({ error: "You cannot review your own submission." }, { status: 403 });
