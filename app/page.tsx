@@ -35,7 +35,7 @@ export default function Home() {
       <div className="simple-steps">
         <Link className="simple-step-link" href="/start"><article><span>1</span><h3>Set the terms</h3><p>Choose the goal, deadline, deposit, group size and how success will be checked.</p><em>Create a commitment →</em></article></Link>
         <Link className="simple-step-link" href="/explore"><article><span>2</span><h3>Bring your people</h3><p>Share one invite link. Everyone joins with their own Stellar wallet and accepts the rules.</p><em>Explore the workspace →</em></article></Link>
-        <Link className="simple-step-link" href="/how-it-works"><article><span>3</span><h3>Follow through</h3><p>Submit evidence, review outcomes and settle the pool when testnet escrow is available.</p><em>See your commitments →</em></article></Link>
+        <Link className="simple-step-link" href="/how-it-works"><article><span>3</span><h3>Follow through</h3><p>Submit evidence, review outcomes and settle the pool on Stellar Testnet.</p><em>See your commitments →</em></article></Link>
       </div>
       <section className="flynet-proof cohort-proof">
         <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The Soroban contract enforces the agreed settlement and pays successful members automatically.</p></div>
@@ -46,7 +46,7 @@ export default function Home() {
           <Link href="/how-it-works">✓ Deposits returned to successful members <b>→</b></Link>
         </div>
       </section>
-      <div className="truth-strip"><strong>Testnet preview:</strong><span>Wallet verification and commitment records are being connected. Deposits and payouts stay disabled until the escrow contract is deployed and tested. Do not send real funds.</span></div>
+      <div className="truth-strip"><strong>Testnet only:</strong><span>Deposits open after the minimum group size joins and the organiser registers wallets on the verified Soroban escrow. Do not send real funds.</span></div>
       <div className="home-cta"><div><span className="eyebrow">START WITH YOUR PEOPLE</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/explore">Explore groups <span>→</span></Link></div>
     </div></section>
     <footer className="footer shell">
