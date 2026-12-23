@@ -28,6 +28,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [registered, setRegistered] = useState(false);
+  const [registeredCount, setRegisteredCount] = useState(0);
   const [registrationTxHash, setRegistrationTxHash] = useState<string | null>(null);
   const [pendingContract, setPendingContract] = useState<{ contractId: string; txHash: string } | null>(null);
   const [pendingDepositHash, setPendingDepositHash] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     setEvidence(data.evidence ?? []);
     setPayouts(data.payouts ?? []);
     setRegistered(data.registrationStatus === true);
+    setRegisteredCount(Number(data.registeredCount ?? 0));
     setCurrentUser(data.currentUser ?? null);
   }, [detailUrl]);
 
@@ -66,6 +68,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         setEvidence(data.evidence ?? []);
         setPayouts(data.payouts ?? []);
         setRegistered(data.registrationStatus === true);
+        setRegisteredCount(Number(data.registeredCount ?? 0));
         setCurrentUser(data.currentUser ?? null);
       })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "Could not load commitment."); })
@@ -297,10 +300,11 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <span className="micro-label">YOUR NEXT STEP</span>
           {!myMember ? <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ↗":"Connect wallet to join ↗"}</button></> :
           <><h3>{settled?"This commitment is settled.":"You're in this group."}</h3><p>{item.status==="refunded"?"Your deposit was refunded.":item.status==="completed"&&myMember.deposit_status==="forfeited"?"Your deposit was forfeited under the agreed rules.":item.status==="completed"&&myMember.completion_status==="approved"?"Your deposit and reward share were settled.":myMember.deposit_status==="confirmed"?"Your deposit is confirmed on Stellar Testnet.":myMember.deposit_status==="pending"?"Your place is saved. Complete the deposit when escrow is ready.":"Your deposit status: "+myMember.deposit_status+"."}</p>
-          {myMember.deposit_status==="pending"&&item.contract_id&&registered&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":pendingDepositHash?"Confirm pending deposit ↗":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC ↗"}</button>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&registered&&registeredCount>=item.min_participants&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":pendingDepositHash?"Confirm pending deposit ↗":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC ↗"}</button>}
           {myMember.deposit_status==="pending"&&!item.contract_id&&!settled&&<p className="muted-note">Waiting for the organiser to deploy escrow.</p>}
-          {myMember.deposit_status==="pending"&&item.contract_id&&!registered&&!isCreator&&!settled&&<p className="muted-note">Waiting for the organiser to register joined wallets on the escrow contract.</p>}
-          {myMember.deposit_status==="pending"&&item.contract_id&&!registered&&isCreator&&!settled&&<p className="muted-note">Register joined wallets before other members can deposit.</p>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&registeredCount<item.min_participants&&!settled&&<p className="muted-note">Deposits open when at least {item.min_participants} people are registered. Current group: {registeredCount}.</p>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&!registered&&registeredCount>=item.min_participants&&!isCreator&&!settled&&<p className="muted-note">Waiting for the organiser to register your wallet on the escrow contract.</p>}
+          {myMember.deposit_status==="pending"&&item.contract_id&&!registered&&registeredCount>=item.min_participants&&isCreator&&!settled&&<p className="muted-note">Register joined wallets before members can deposit.</p>}
           {myMember.deposit_status==="confirmed"&&!settled&&Date.now()<=deadlineTime&&<form className="evidence-form" onSubmit={submitEvidence}><label>Evidence link<input type="url" required value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Short note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="What does this show?"/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Submitting…":"Submit evidence ↗"}</button></form>}
           {myMember.completion_status==="submitted"&&<p className="muted-note">Evidence submitted. It will be reviewed after the deadline.</p>}
           {myMember.completion_status==="approved"&&<p className="success-note">Your completion was approved.</p>}
