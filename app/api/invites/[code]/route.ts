@@ -5,7 +5,7 @@ export async function GET(_request:NextRequest,context:{params:Promise<{code:str
  try{
   const {code}=await context.params;
   if(!/^[a-f0-9]{16,32}$/i.test(code))return NextResponse.json({error:"Invitation not found."},{status:404});
-  const rows=await getDb().query("SELECT c.id::text,c.title,c.description,c.deadline,c.deposit_amount::text,c.max_participants,c.min_participants,c.member_count,c.visibility,c.verification_method,c.status FROM commitments c LEFT JOIN LATERAL (SELECT COUNT(*)::int AS member_count FROM commitment_members m WHERE m.commitment_id=c.id) c_count ON true WHERE c.invite_code=$1 LIMIT 1",[code]);
+  const rows=await getDb().query("SELECT c.id::text,c.title,c.description,c.deadline,c.deposit_amount::text,c.max_participants,c.min_participants,c_count.member_count,c.visibility,c.verification_method,c.status FROM commitments c LEFT JOIN LATERAL (SELECT COUNT(*)::int AS member_count FROM commitment_members m WHERE m.commitment_id=c.id) c_count ON true WHERE c.invite_code=$1 LIMIT 1",[code]);
   if(!rows.length)return NextResponse.json({error:"Invitation not found."},{status:404});
   return NextResponse.json({commitment:rows[0]});
  }catch(error){console.error("invite lookup failed",error);return NextResponse.json({error:"Could not open invitation."},{status:503});}
