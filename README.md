@@ -6,7 +6,7 @@ Cohorta helps small groups make a shared commitment with clear goals, deadlines,
 
 ## Deployment status
 
-The latest source is on GitHub. Production deployment is pending the Vercel deployment quota reset and a successful Testnet smoke test. Do not treat an older preview deployment as the current release.
+The latest source is on GitHub, but the current Vercel production deployment is behind the main branch. The newest source has not been deployed yet. Wait for the Vercel deployment quota to reset, then deploy and complete the Testnet smoke test before treating it as the current release.
 
 Planned production URL: https://cohorta-brown.vercel.app
 
@@ -18,15 +18,13 @@ Planned production URL: https://cohorta-brown.vercel.app
 - Neon-backed commitment creation, open-group discovery, invitation links, joining and activity history.
 - Commitment detail pages with participant lists and agreed terms.
 - Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.
-- Wallet-signed Testnet USDC deposits, transaction receipts, evidence-link submission, peer/organiser review and on-chain settlement/refunds.
+- Wallet-signed Testnet USDC deposits, transaction receipts, private evidence file uploads or HTTPS links, one-time evidence appeals during the review window, peer/organiser review and on-chain settlement/refunds.
 - Database confirmation checks for deployed contract code, commitment configuration, deposit state and final winner list.
 - Testnet network configuration and Testnet USDC contract reference.
 
 ## Current limits
 
 - The app is Testnet-only. Each commitment must have its own escrow contract deployed and verified before members can deposit.
-- Evidence is currently submitted as a URL, not a direct file upload.
-- There is no appeal workflow yet. The agreed organiser or peer-review method determines the final winner list.
 - The contract has not been externally audited. Human completion is verified off-chain; the contract enforces the resulting payout list.
 
 **Do not send real funds or send test USDC to a personal wallet address.** This is a Testnet project. Testnet assets have no real-world value.
