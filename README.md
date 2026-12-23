@@ -67,7 +67,7 @@ Soroban contract:
 cd contracts
 cargo test --workspace
 rustup target add wasm32v1-none
-cargo build --release --target wasm32v1-none -p cohorta-escrow
+stellar contract build --package cohorta-escrow --out-dir target/wasm
 ```
 
 GitHub Actions runs the web checks and Soroban tests, then builds the WASM artifact.
