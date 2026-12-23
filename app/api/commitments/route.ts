@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     const maxParticipants = Number(body.maxParticipants);
     const minParticipants = Number(body.minParticipants ?? 2);
     const visibility = body.visibility === "invite_only" ? "invite_only" : "link";
-    const verificationMethod = ["organizer", "peer_vote", "evidence"].includes(body.verificationMethod) ? body.verificationMethod : "evidence";
+    const verificationMethod = ["organizer", "evidence"].includes(body.verificationMethod) ? body.verificationMethod : "evidence";
 
     if (title.length < 4 || title.length > 80) return NextResponse.json({ error: "Title must be between 4 and 80 characters." }, { status: 400 });
     if (description.length < 8 || description.length > 800) return NextResponse.json({ error: "Description must be between 8 and 800 characters." }, { status: 400 });
