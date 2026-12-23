@@ -46,3 +46,15 @@ jobs:
           name: cohorta-escrow-wasm
           path: contracts/target/wasm/cohorta_escrow.wasm
           if-no-files-found: error
+
+      - name: Commit deployable WASM and hash
+        run: |
+          mkdir -p ../public/wasm
+          cp target/wasm/cohorta_escrow.wasm ../public/wasm/cohorta_escrow.wasm
+          HASH=$(sha256sum target/wasm/cohorta_escrow.wasm | cut -d ' ' -f 1)
+          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\n' "$HASH" > ../lib/escrow-wasm-hash.ts
+          cd ..
+          git fetch origin main
+          git reset --mixed origin/main
+          git add public/wasm/cohorta_escrow.wasm lib/escrow-wasm-hash.ts
+          git diff --cached --quiet || (git commit -m "Build Soroban escrow WASM artifact" && git push)
