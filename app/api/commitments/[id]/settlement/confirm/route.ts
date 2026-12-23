@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Networks, rpc } from "@stellar/stellar-sdk";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
@@ -65,6 +65,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "Could not read the escrow settlement outcome." }, { status: 400 });
     }
 
+    const allMembers = await sql.query(
+      "SELECT m.id::text, m.user_id::text, u.wallet_address, m.deposit_status FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid ORDER BY m.joined_at ASC",
+      [id],
+    );
+    await Promise.all(allMembers.map(async (member) => {
+      if (member.deposit_status !== "pending" || !member.wallet_address) return;
+      const depositState = await server.queryContract(
+        commitment.contract_id,
+        "is_deposited",
+        { participant: new Address(member.wallet_address) },
+        Networks.TESTNET,
+      );
+      if (depositState.result === true) {
+        await sql.query(
+          "UPDATE commitment_members SET deposit_status = 'confirmed' WHERE id = $1::uuid AND deposit_status = 'pending'",
+          [member.id],
+        );
+      }
+    }));
     const members = await sql.query(
       "SELECT m.id::text, m.user_id::text, u.wallet_address, m.deposit_status, m.completion_status FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' ORDER BY m.joined_at ASC",
       [id],
