@@ -93,7 +93,7 @@ XLM is used for Testnet account funding and network fees. USDC is the commitment
 - Only deposited participants can be included in the successful list.
 - A participant must submit a completion record before the deadline.
 - Only other deposited participants can vote. Self-voting and duplicate votes are rejected.
-- The approval threshold is a strict majority of the other deposited members. In a three-person group, both other members must vote.
+- At least a majority of the other deposited members must cast a vote, and approvals must outnumber rejections. In a three-person group, both other members must vote.
 - A rejected submission can be appealed once during the review window.
 - A submitted completion that does not reach the required vote count is unresolved and causes a full group refund.
 - Members who do not submit completion are unsuccessful. Approved members receive their own deposits back and split unsuccessful members' deposits equally.
