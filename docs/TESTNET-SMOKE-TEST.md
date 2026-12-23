@@ -46,6 +46,8 @@ Use a separate commitment or repeat the payout test with a different outcome:
 3. Confirm the contract refunds every deposited member.
 4. Refresh the page and confirm a pending cancellation can still be confirmed after the deadline if the original API confirmation was interrupted.
 
+The contract unit test also verifies that any wallet can trigger an emergency full refund after the deadline, the configured review period and a further seven-day grace period. Do not wait seven days during the normal live smoke test.
+
 ## Evidence storage checks
 
 - Upload a JPG, PNG, WebP, MP4 or PDF no larger than 20 MB.
