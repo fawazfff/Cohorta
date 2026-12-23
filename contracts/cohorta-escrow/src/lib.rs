@@ -1,0 +1,330 @@
+#![no_std]
+
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, symbol_short, token, Address, Env, Vec,
+};
+
+#[contracterror]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum EscrowError {
+    AlreadyInitialized = 1,
+    InvalidConfiguration = 2,
+    AlreadySettled = 3,
+    DepositWindowClosed = 4,
+    GroupFull = 5,
+    AlreadyDeposited = 6,
+    NotAuthorized = 7,
+    SettlementTooEarly = 8,
+    UnknownParticipant = 9,
+    DuplicateWinner = 10,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct EscrowConfig {
+    pub admin: Address,
+    pub token: Address,
+    pub deposit_amount: i128,
+    pub deadline: u64,
+    pub review_period_secs: u64,
+    pub min_participants: u32,
+    pub max_participants: u32,
+    pub settled: bool,
+}
+
+#[contracttype]
+#[derive(Clone)]
+enum DataKey {
+    Config,
+    Participants,
+    Deposited(Address),
+}
+
+#[contract]
+pub struct CohortaEscrow;
+
+#[contractimpl]
+impl CohortaEscrow {
+    /// The admin is the authorised off-chain verifier. The token must be the
+    /// Stellar Asset Contract for the configured Testnet USDC asset.
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        token_address: Address,
+        deposit_amount: i128,
+        deadline: u64,
+        review_period_secs: u64,
+        min_participants: u32,
+        max_participants: u32,
+    ) {
+        if deposit_amount <= 0
+            || min_participants < 2
+            || max_participants < min_participants
+            || max_participants > 20
+            || review_period_secs == 0
+        {
+            panic_with_error!(&env, EscrowError::InvalidConfiguration);
+        }
+
+        let config = EscrowConfig {
+            admin,
+            token: token_address,
+            deposit_amount,
+            deadline,
+            review_period_secs,
+            min_participants,
+            max_participants,
+            settled: false,
+        };
+        env.storage().instance().set(&DataKey::Config, &config);
+        env.storage()
+            .instance()
+            .set(&DataKey::Participants, &Vec::<Address>::new(&env));
+    }
+
+    /// A participant authorises an exact USDC deposit into this escrow.
+    pub fn deposit(env: Env, participant: Address) -> Result<(), EscrowError> {
+        participant.require_auth();
+        let mut config = Self::config(&env)?;
+        if config.settled {
+            return Err(EscrowError::AlreadySettled);
+        }
+        if env.ledger().timestamp() > config.deadline {
+            return Err(EscrowError::DepositWindowClosed);
+        }
+
+        let key = DataKey::Deposited(participant.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(EscrowError::AlreadyDeposited);
+        }
+
+        let mut participants: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Participants)
+            .unwrap_or(Vec::new(&env));
+        if participants.len() >= config.max_participants {
+            return Err(EscrowError::GroupFull);
+        }
+
+        let escrow_address = env.current_contract_address();
+        let token_client = token::Client::new(&env, &config.token);
+        token_client.transfer(&participant, &escrow_address, &config.deposit_amount);
+
+        participants.push_back(participant.clone());
+        env.storage()
+            .persistent()
+            .set(&key, &true);
+        env.storage()
+            .instance()
+            .set(&DataKey::Participants, &participants);
+
+        // Keep the config live after the deposit window and review period.
+        env.storage().instance().set(&DataKey::Config, &config);
+        Ok(())
+    }
+
+    /// The authorised verifier submits the final list of successful members.
+    /// The contract checks membership, prevents duplicate winners and
+    /// distributes forfeited deposits evenly. Integer remainder goes to the
+    /// first winner. If nobody succeeds, or the minimum group size was not
+    /// reached, every participant receives a full refund.
+    pub fn settle(
+        env: Env,
+        admin: Address,
+        successful: Vec<Address>,
+    ) -> Result<u32, EscrowError> {
+        admin.require_auth();
+        let mut config = Self::config(&env)?;
+        if admin != config.admin {
+            return Err(EscrowError::NotAuthorized);
+        }
+        if config.settled {
+            return Err(EscrowError::AlreadySettled);
+        }
+
+        let settlement_time = config.deadline.saturating_add(config.review_period_secs);
+        if env.ledger().timestamp() < settlement_time {
+            return Err(EscrowError::SettlementTooEarly);
+        }
+
+        let participants: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Participants)
+            .unwrap_or(Vec::new(&env));
+
+        if participants.len() < config.min_participants || successful.is_empty() {
+            Self::refund_all(&env, &config, &participants);
+            config.settled = true;
+            env.storage().instance().set(&DataKey::Config, &config);
+            env.events().publish((symbol_short!("refunded"),), participants.len());
+            return Ok(0);
+        }
+
+        for winner in successful.iter() {
+            if !participants.contains(&winner) {
+                return Err(EscrowError::UnknownParticipant);
+            }
+        }
+        for (index, winner) in successful.iter().enumerate() {
+            if successful.iter().take(index).any(|prior| prior == winner) {
+                return Err(EscrowError::DuplicateWinner);
+            }
+        }
+
+        let participant_count = participants.len() as i128;
+        let winner_count = successful.len() as i128;
+        let forfeited_total = (participant_count - winner_count) * config.deposit_amount;
+        let reward_per_winner = forfeited_total / winner_count;
+        let remainder = forfeited_total % winner_count;
+
+        let escrow_address = env.current_contract_address();
+        let token_client = token::Client::new(&env, &config.token);
+        for (index, winner) in successful.iter().enumerate() {
+            let extra = if index == 0 { remainder } else { 0 };
+            let payout = config.deposit_amount + reward_per_winner + extra;
+            token_client.transfer(&escrow_address, &winner, &payout);
+        }
+
+        config.settled = true;
+        env.storage().instance().set(&DataKey::Config, &config);
+        env.events().publish((symbol_short!("settled"),), successful.len());
+        Ok(successful.len())
+    }
+
+    /// The admin can cancel before the deadline. All deposited funds are
+    /// returned; this function cannot be called after the deadline.
+    pub fn cancel(env: Env, admin: Address) -> Result<(), EscrowError> {
+        admin.require_auth();
+        let mut config = Self::config(&env)?;
+        if admin != config.admin {
+            return Err(EscrowError::NotAuthorized);
+        }
+        if config.settled {
+            return Err(EscrowError::AlreadySettled);
+        }
+        if env.ledger().timestamp() >= config.deadline {
+            return Err(EscrowError::DepositWindowClosed);
+        }
+
+        let participants: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Participants)
+            .unwrap_or(Vec::new(&env));
+        Self::refund_all(&env, &config, &participants);
+        config.settled = true;
+        env.storage().instance().set(&DataKey::Config, &config);
+        env.events().publish((symbol_short!("cancelled"),), participants.len());
+        Ok(())
+    }
+
+    pub fn summary(env: Env) -> (u32, u32, bool, u64) {
+        let config = Self::config(&env).unwrap();
+        let participants: Vec<Address> = env
+            .storage()
+            .instance()
+            .get(&DataKey::Participants)
+            .unwrap_or(Vec::new(&env));
+        (
+            participants.len(),
+            config.min_participants,
+            config.settled,
+            config.deadline,
+        )
+    }
+
+    fn config(env: &Env) -> Result<EscrowConfig, EscrowError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Config)
+            .ok_or(EscrowError::InvalidConfiguration)
+    }
+
+    fn refund_all(env: &Env, config: &EscrowConfig, participants: &Vec<Address>) {
+        let token_client = token::Client::new(env, &config.token);
+        let escrow_address = env.current_contract_address();
+        for participant in participants.iter() {
+            token_client.transfer(&escrow_address, &participant, &config.deposit_amount);
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use soroban_sdk::{
+        testutils::{Address as _, Ledger},
+        token::StellarAssetClient,
+    };
+
+    fn setup(
+        min_participants: u32,
+        max_participants: u32,
+    ) -> (
+        Env,
+        Address,
+        Address,
+        Address,
+        Address,
+        CohortaEscrowClient<'static>,
+    ) {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        let alice = Address::generate(&env);
+        let bob = Address::generate(&env);
+        let carol = Address::generate(&env);
+        let token_address = env.register_stellar_asset_contract(admin.clone());
+        let token = StellarAssetClient::new(&env, &token_address);
+        token.mint(&alice, &1_000);
+        token.mint(&bob, &1_000);
+        token.mint(&carol, &1_000);
+
+        let contract_id = env.register(
+            CohortaEscrow,
+            (
+                &admin,
+                &token_address,
+                &100_i128,
+                &10_u64,
+                &10_u64,
+                &min_participants,
+                &max_participants,
+            ),
+        );
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        (env, admin, alice, bob, carol, client)
+    }
+
+    #[test]
+    fn winners_recover_deposit_and_split_forfeiture() {
+        let (env, admin, alice, bob, carol, client) = setup(2, 5);
+        client.deposit(&alice);
+        client.deposit(&bob);
+        client.deposit(&carol);
+
+        env.ledger().with_mut(|ledger| ledger.timestamp = 20);
+        client.settle(&admin, &soroban_sdk::vec![&env, alice.clone(), bob.clone()]);
+
+        let token = StellarAssetClient::new(&env, &client.token());
+        assert_eq!(token.balance(&alice), 1_050);
+        assert_eq!(token.balance(&bob), 1_050);
+        assert_eq!(token.balance(&carol), 900);
+        assert_eq!(client.summary(), (3, 2, true, 10));
+    }
+
+    #[test]
+    fn underfilled_group_gets_refunded() {
+        let (env, admin, alice, _bob, _carol, client) = setup(2, 5);
+        client.deposit(&alice);
+        env.ledger().with_mut(|ledger| ledger.timestamp = 20);
+        client.settle(&admin, &soroban_sdk::vec![&env]);
+
+        let token = StellarAssetClient::new(&env, &client.token());
+        assert_eq!(token.balance(&alice), 1_000);
+        assert_eq!(client.summary(), (1, 2, true, 10));
+    }
+}

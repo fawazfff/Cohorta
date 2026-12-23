@@ -16,14 +16,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run lint
       - run: npm run build
         env:
           DATABASE_URL: postgres://ci:ci@localhost:5432/ci
 
   contract:
-    name: Soroban contract tests
+    name: Soroban escrow tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -31,6 +31,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
       - run: cargo test --workspace
