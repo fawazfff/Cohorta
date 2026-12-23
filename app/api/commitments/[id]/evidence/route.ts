@@ -19,19 +19,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const evidenceUrl = String(body.evidenceUrl ?? "").trim();
     const objectKey = String(body.objectKey ?? "").trim();
     if (Boolean(evidenceUrl) === Boolean(objectKey)) return NextResponse.json({ error: "Provide one evidence link or one uploaded file." }, { status: 400 });
-    let storedUrl = evidenceUrl;
     if (objectKey) {
       if (!objectKey.startsWith("commitments/" + id + "/" + user.id + "/") || objectKey.includes("..") || objectKey.startsWith("/")) {
         return NextResponse.json({ error: "That evidence upload does not belong to your wallet or this commitment." }, { status: 403 });
       }
       const size = await verifyEvidenceObject(objectKey);
       if (size < 1 || size > 20 * 1024 * 1024) return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
-      storedUrl = "/api/evidence/pending";
     }
     const note = String(body.note ?? "").trim();
-    let url: URL;
-    try { url = new URL(evidenceUrl); } catch { return NextResponse.json({ error: "Enter a valid evidence link." }, { status: 400 }); }
-    if (url.protocol !== "https:") return NextResponse.json({ error: "Evidence links must use HTTPS." }, { status: 400 });
+    if (evidenceUrl) {
+      let url: URL;
+      try { url = new URL(evidenceUrl); } catch { return NextResponse.json({ error: "Enter a valid evidence link." }, { status: 400 }); }
+      if (url.protocol !== "https:") return NextResponse.json({ error: "Evidence links must use HTTPS." }, { status: 400 });
+    }
     if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
     const sql = getDb();
     const commitmentRows = await sql.query("SELECT deadline, status FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
