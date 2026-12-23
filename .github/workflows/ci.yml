@@ -69,6 +69,7 @@ jobs:
 
   contract:
     name: Soroban escrow tests
+    needs: [lockfile]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,7 +101,7 @@ jobs:
           mkdir -p ../public/wasm
           cp target/wasm/cohorta_escrow.wasm ../public/wasm/cohorta_escrow.wasm
           HASH=$(sha256sum target/wasm/cohorta_escrow.wasm | cut -d ' ' -f 1)
-          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\\n' "$HASH" > ../lib/escrow-wasm-hash.ts
+          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\n' "$HASH" > ../lib/escrow-wasm-hash.ts
           cd ..
           git fetch origin main
           git reset --mixed origin/main
