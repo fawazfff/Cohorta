@@ -24,10 +24,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!objectKey.startsWith("commitments/" + id + "/" + user.id + "/") || objectKey.includes("..") || objectKey.startsWith("/")) {
         return NextResponse.json({ error: "That evidence upload does not belong to your wallet or this commitment." }, { status: 403 });
       }
-      const size = await verifyEvidenceObject(objectKey);
-      if (size < 1 || size > 20 * 1024 * 1024) {
+      const inspected = await verifyEvidenceObject(objectKey);
+      if (inspected.size < 1 || inspected.size > 20 * 1024 * 1024) {
         await deleteEvidenceObject(objectKey).catch(() => undefined);
         return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
+      }
+      if (!inspected.validType) {
+        await deleteEvidenceObject(objectKey).catch(() => undefined);
+        return NextResponse.json({ error: "The uploaded file content does not match an accepted JPG, PNG, WebP, MP4 or PDF type." }, { status: 415 });
       }
     }
     const note = String(body.note ?? "").trim();
