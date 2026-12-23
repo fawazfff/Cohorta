@@ -109,11 +109,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!isCreator && !actorRows.length) {
       return NextResponse.json({ error: "Only the organiser or a deposited group member can confirm this transaction." }, { status: 403 });
     }
-    const expectedRefund = cancelled || emergencyRefunded || members.length < Number(commitment.min_participants) || winners.length === 0 || unresolvedEvidence > 0;
-    if (refunded !== expectedRefund) {
-      return NextResponse.json({ error: "The on-chain refund result does not match the final group review state." }, { status: 409 });
-    }
-
     const expectedEvent = refunded
       ? cancelled ? "escrow_cancelled" : emergencyRefunded ? "escrow_emergency_refunded" : "escrow_refunded"
       : "escrow_settled";
@@ -123,12 +118,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     const onChainWinners = state[1].map(address => String(address)).sort();
-    const expectedWinners = winners.map(member => member.wallet_address).sort();
-    if (!refunded && JSON.stringify(onChainWinners) !== JSON.stringify(expectedWinners)) {
-      return NextResponse.json({ error: "The on-chain winner list does not match the reviewed submissions." }, { status: 409 });
+    const winnerAddresses = new Set(onChainWinners);
+    const winners = members.filter(member => winnerAddresses.has(String(member.wallet_address)));
+    if (winners.length !== onChainWinners.length) {
+      return NextResponse.json({ error: "The escrow returned a wallet that is not part of this commitment." }, { status: 409 });
     }
     if (refunded && onChainWinners.length !== 0) {
       return NextResponse.json({ error: "The contract refund result is inconsistent." }, { status: 409 });
+    }
+    if (!refunded && (members.length < Number(commitment.min_participants) || winners.length === 0)) {
+      return NextResponse.json({ error: "The escrow reports a successful settlement without eligible recipients." }, { status: 409 });
     }
 
     const depositUnits = toUsdcUnits(String(commitment.deposit_amount));
