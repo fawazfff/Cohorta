@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS commitment_members (
 );
 
 CREATE TABLE IF NOT EXISTS evidence_submissions (
+  object_key TEXT,
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   commitment_id UUID NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
   member_id UUID NOT NULL REFERENCES commitment_members(id) ON DELETE CASCADE,
