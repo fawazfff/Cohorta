@@ -342,6 +342,10 @@ impl CohortaEscrow {
         if env.storage().persistent().has(&vote_key) { return Err(EscrowError::AlreadyVoted); }
         let counts_key = DataKey::VoteCounts(participant.clone(), round);
         let (total, approvals): (u32, u32) = env.storage().persistent().get(&counts_key).unwrap_or((0, 0));
+        let quorum = participants.len().saturating_sub(1) / 2 + 1;
+        if total >= quorum {
+            return Err(EscrowError::VotingClosed);
+        }
         env.storage().persistent().set(&vote_key, &approved);
         env.storage().persistent().set(&counts_key, &(total + 1, approvals + if approved { 1 } else { 0 }));
         Self::extend_persistent_ttl(&env, &vote_key);
@@ -682,6 +686,29 @@ mod test {
         assert_eq!(token.balance(&alice), 900);
         assert_eq!(token.balance(&bob), 900);
         assert_eq!(client.vote_summary(&alice), (1, 1));
+    }
+
+    #[test]
+    fn voting_closes_once_the_required_quorum_has_cast_votes() {
+        let (env, admin, alice, bob, carol, token_address, contract_id) = setup(2, 5);
+        let dave = Address::generate(&env);
+        let token = StellarAssetClient::new(&env, &token_address);
+        token.mint(&dave, &1_000);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.register_members(&admin, &soroban_sdk::vec![&env, dave.clone()]);
+        client.deposit(&alice);
+        client.deposit(&bob);
+        client.deposit(&carol);
+        client.deposit(&dave);
+        client.submit_completion(&alice, &1);
+        env.ledger().set_timestamp(10);
+        client.vote_completion(&bob, &alice, &true);
+        client.vote_completion(&carol, &alice, &true);
+        assert!(matches!(
+            client.try_vote_completion(&dave, &alice, &false),
+            Err(Ok(EscrowError::VotingClosed))
+        ));
+        assert_eq!(client.vote_summary(&alice), (2, 2));
     }
 
     #[test]
