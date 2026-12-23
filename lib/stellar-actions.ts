@@ -96,6 +96,7 @@ export async function deployCommitmentEscrow(input: {
     const upload = await AssembledTransaction.buildWithOp(
       Operation.uploadContractWasm({ wasm }),
       {
+        contractId: input.tokenContract,
         method: "upload_contract_wasm",
         args: [],
         parseResultXdr: () => null,
