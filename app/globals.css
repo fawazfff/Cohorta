@@ -682,16 +682,6 @@ body.page-leaving .page-curtain { pointer-events: all; transform: translateY(0);
   from { opacity: 0; transform: translate(-50%,12px) scale(.96); }
   to { opacity: 1; transform: translate(-50%,0) scale(1); }
 }
-@keyframes buddy-bob {
-  0%,100% { transform: translateY(0) rotate(-1deg); }
-  50% { transform: translateY(-4px) rotate(1deg); }
-}
-@keyframes buddy-blink {
-  0%,45%,49%,100% { transform: scaleY(1); }
-  47% { transform: scaleY(.12); }
-}
-@keyframes buddy-spark {
-  0%,100% { opacity: .35; transform: rotate(0) scale(.8); }
   50% { opacity: 1; transform: rotate(22deg) scale(1.15); }
 }
 @keyframes loading-sheen {
@@ -703,22 +693,6 @@ body.page-leaving .page-curtain { pointer-events: all; transform: translateY(0);
   100% { transform: translateX(300%); }
 }
 
-}
-@keyframes logo-party {
-  from { transform: rotate(-12deg) scale(.96); }
-  to { transform: rotate(12deg) scale(1.1); }
-}
-@keyframes card-party {
-  from { transform: rotate(-6deg) translateY(-3px); }
-  to { transform: rotate(3deg) translateY(-12px); }
-}
-@keyframes buddy-party {
-  from { transform: translateY(0) rotate(-8deg); }
-  to { transform: translateY(-9px) rotate(8deg); }
-}
-
-  50% { transform: translate3d(-32px,26px,0) scale(1.08); }
-}
 
 @media (max-width: 620px) {
   
