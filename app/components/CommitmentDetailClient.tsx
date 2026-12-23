@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet, getWalletSigner } from "./WalletProvider";
 
@@ -163,6 +164,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     if (!address || !item?.contract_id) return;
     setBusy("deposit"); setError(""); setMessage("");
     try {
+      if (registeredCount < item.min_participants) throw new Error("The minimum group size has not been registered yet.");
+      if (!registered) throw new Error("The organiser has not registered your wallet yet.");
       if (pendingDepositHash) {
         await confirmDeposit(pendingDepositHash);
         return;
@@ -227,7 +230,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const signer = await getWalletSigner(address);
       const txHash = await registerMembersEscrow(item.contract_id, signer, walletAddresses);
       setRegistrationTxHash(txHash);
-      setMessage("Joined wallets registered on Stellar Testnet. Members can now deposit.");
+      const remaining = Math.max(0, item.min_participants - walletAddresses.length);
+      setMessage(remaining === 0
+        ? "Minimum group size registered. Members can now deposit."
+        : walletAddresses.length + " wallets registered. Invite " + remaining + " more before deposits open.");
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not register joined wallets.");
@@ -277,7 +283,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   if (!item) return <main className="page-shell"><Link href="/explore">← Explore groups</Link><p>{error || "Commitment not found."}</p></main>;
 
   return <main className="page-shell">
-    <header className="page-header"><Link className="app-brand" href="/"><span className="brand-mark">c<span>.</span></span><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace ↗</Link></div></header>
+    <header className="page-header"><Link className="app-brand" href="/"><Image src="/favicon.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace ↗</Link></div></header>
     <div className="detail-page">
       <Link className="back-link" href="/explore">← Back to explore</Link>
       <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>
