@@ -102,6 +102,8 @@ impl CohortaEscrow {
         min_participants: u32,
         max_participants: u32,
     ) {
+        // The deployer must explicitly authorize the wallet stored as admin.
+        admin.require_auth();
         let now = env.ledger().timestamp();
         if deposit_amount <= 0
             || min_participants < 2
@@ -112,6 +114,10 @@ impl CohortaEscrow {
             || deadline <= now
             || deadline > now.saturating_add(90_u64 * 24 * 60 * 60)
         {
+            panic_with_error!(&env, EscrowError::InvalidConfiguration);
+        }
+        // Keep every possible pool multiplication inside i128.
+        if deposit_amount > i128::MAX / (max_participants as i128) {
             panic_with_error!(&env, EscrowError::InvalidConfiguration);
         }
 
@@ -551,6 +557,58 @@ mod test {
         assert_eq!(token.balance(&bob), 1_050);
         assert_eq!(token.balance(&carol), 900);
         assert_eq!(client.summary(), (3, 2, true, 10));
+    }
+
+    #[test]
+    fn settlement_is_rejected_before_review_period_ends() {
+        let (env, admin, alice, bob, _carol, _token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+
+        assert!(matches!(
+            client.try_settle(&admin, &soroban_sdk::vec![&env, alice.clone()]),
+            Err(Ok(EscrowError::SettlementTooEarly))
+        ));
+    }
+
+    #[test]
+    fn duplicate_winners_are_rejected_without_moving_funds() {
+        let (env, admin, alice, bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+
+        env.ledger().set_timestamp(20);
+        assert!(matches!(
+            client.try_settle(&admin, &soroban_sdk::vec![&env, alice.clone(), alice.clone()]),
+            Err(Ok(EscrowError::DuplicateWinner))
+        ));
+
+        let token = StellarAssetClient::new(&env, &token_address);
+        assert_eq!(token.balance(&alice), 900);
+        assert_eq!(token.balance(&bob), 900);
+        assert_eq!(client.summary(), (2, 2, false, 10));
+    }
+
+    #[test]
+    fn unknown_winners_are_rejected_without_moving_funds() {
+        let (env, admin, alice, bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+        let outsider = Address::generate(&env);
+
+        env.ledger().set_timestamp(20);
+        assert!(matches!(
+            client.try_settle(&admin, &soroban_sdk::vec![&env, alice.clone(), outsider]),
+            Err(Ok(EscrowError::UnknownParticipant))
+        ));
+
+        let token = StellarAssetClient::new(&env, &token_address);
+        assert_eq!(token.balance(&alice), 900);
+        assert_eq!(token.balance(&bob), 900);
+        assert_eq!(client.summary(), (2, 2, false, 10));
     }
 
     #[test]
