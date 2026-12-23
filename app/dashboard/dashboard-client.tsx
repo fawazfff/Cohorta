@@ -94,7 +94,7 @@ export default function DashboardClient() {
       <Link className="app-brand" href="/"><Image src="/favicon.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link>
       <div className="wallet-gate-card">
         <span className="micro-label">COHORTA · STELLAR TESTNET</span>
-        <div className="wallet-gate-mark">c.</div>
+        <div className="wallet-gate-mark"><Image src="/favicon.svg" alt="" width={50} height={50}/></div>
         <h1>Start with your wallet.</h1>
         <p>Connect and verify your Stellar wallet to create commitments, join groups and track your progress.</p>
         <button className="primary-wide" disabled={connecting} onClick={connect}>{connecting ? "Connecting…" : "Connect a Stellar wallet"} <span>↗</span></button>
@@ -107,7 +107,7 @@ export default function DashboardClient() {
 
   return <main className="app-frame">
     <aside className="app-sidebar">
-      <Link className="app-brand" href="/"><span className="brand-mark">c<span>.</span></span><b>cohorta</b></Link>
+      <Link className="app-brand" href="/"><span className="brand-mark brand-logo-mark"><Image src="/favicon.svg" alt="" width={36} height={36}/></span><b>cohorta</b></Link>
       <div className="sidebar-label">WORKSPACE</div>
       <nav className="side-nav">{nav.map(item => <Link key={item.href} href={item.href} className={(item.label==="Overview"&&tab==="overview")||(item.label==="My commitments"&&tab==="mine")||(item.label==="Activity"&&tab==="activity")?"active":""}><span className="side-icon">{item.icon}</span>{item.label}</Link>)}</nav>
       <div className="sidebar-bottom">
