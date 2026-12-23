@@ -284,7 +284,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       if (!entry?.submitter_wallet_address) throw new Error("Could not identify the member being reviewed.");
       const { voteOnCompletion } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
-      const pendingVoteKey = "cohorta:vote:" + id + ":" + submissionId + ":" + address;
+      const pendingVoteKey = "cohorta:vote:" + id + ":" + submissionId + ":" + address + ":" + decision;
       let txHash = window.localStorage.getItem(pendingVoteKey) || "";
       if (!txHash) {
         txHash = await voteOnCompletion(item.contract_id, signer, entry.submitter_wallet_address, decision === "approve");
