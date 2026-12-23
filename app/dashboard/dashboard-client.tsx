@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useWallet } from "../components/WalletProvider";
 
@@ -90,7 +91,7 @@ export default function DashboardClient() {
 
   if (!authenticated) {
     return <main className="wallet-gate-page">
-      <Link className="app-brand" href="/"><span className="brand-mark">c<span>.</span></span><b>cohorta</b></Link>
+      <Link className="app-brand" href="/"><Image src="/favicon.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link>
       <div className="wallet-gate-card">
         <span className="micro-label">COHORTA · STELLAR TESTNET</span>
         <div className="wallet-gate-mark">c.</div>
