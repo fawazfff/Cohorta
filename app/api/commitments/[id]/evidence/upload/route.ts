@@ -35,8 +35,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const now = Date.now();
     const reviewCloses = deadline + Number(rows[0].review_period_hours) * 3_600_000;
     const allowed = appeal
-      ? rows[0].completion_status === "rejected" && now >= deadline && now <= reviewCloses && !rows[0].settlement_tx_hash && ["open", "review"].includes(rows[0].status)
-      : rows[0].status === "open" && now <= deadline;
+      ? rows[0].completion_status === "rejected" && now >= deadline && now <= reviewCloses && !rows[0].settlement_tx_hash && ["open", "locked", "review"].includes(rows[0].status)
+      : ["open", "locked"].includes(rows[0].status) && now <= deadline;
     if (!allowed) {
       return NextResponse.json({ error: appeal ? "The appeal window is not open." : "Only deposited members can upload evidence before the deadline." }, { status: 403 });
     }
