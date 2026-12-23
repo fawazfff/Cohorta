@@ -1,1 +1,1 @@
-export const COHORTA_ESCROW_WASM_HASH = "pending-ci-build";
+export const COHORTA_ESCROW_WASM_HASH = "78d447e4024fa097e2cc44b52433b4ce91d482fee876b12a53009c55db51246e";
