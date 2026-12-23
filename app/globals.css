@@ -682,8 +682,6 @@ body.page-leaving .page-curtain { pointer-events: all; transform: translateY(0);
   from { opacity: 0; transform: translate(-50%,12px) scale(.96); }
   to { opacity: 1; transform: translate(-50%,0) scale(1); }
 }
-  50% { opacity: 1; transform: rotate(22deg) scale(1.15); }
-}
 @keyframes loading-sheen {
   to { background-position: -220% 0; }
 }
