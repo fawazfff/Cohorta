@@ -35,7 +35,7 @@ export default function DashboardClient() {
 
   const pool = useMemo(() => items.filter(x => x.joined).reduce((sum, x) => sum + x.amount * x.members, 0), [items]);
   const visible = active === "My commitments" ? items.filter(x => x.joined) : active === "Explore groups" ? items.filter(x => !x.joined || x.status === "Open") : items;
-  const flash = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(""), 3200); };
+  const flash = (message: string) => { setNotice(message); window.dispatchEvent(new CustomEvent("cohorta:toast", { detail: message })); window.setTimeout(() => setNotice(""), 3200); };
 
   function createCommitment(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
