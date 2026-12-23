@@ -50,7 +50,7 @@ export default function Home() {
       <div className="home-cta"><div><span className="eyebrow">START WITH YOUR PEOPLE</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/explore">Explore groups <span>→</span></Link></div>
     </div></section>
     <footer className="footer shell">
-      <Link className="brand" href="/"><span className="brand-mark">C</span><span>Cohorta</span></Link>
+      <Link className="brand" href="/"><Image src="/favicon.svg" alt="" width={32} height={32} className="brand-logo"/><span>Cohorta</span></Link>
       <div className="footer-links"><Link href="/how-it-works">How it works</Link><Link href="/dashboard">Workspace</Link><Link href="/start">Start a commitment</Link></div>
       <p>Commit together. Show up. Earn together.</p>
     </footer>
