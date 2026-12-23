@@ -112,10 +112,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 export async function getWalletSigner(address: string) {
   const { kit, networkPassphrase } = await getKit();
   return {
-    signTransaction: async (xdr: string) => {
-      const result = await kit.signTransaction(xdr, { address, networkPassphrase });
+    address,
+    signTransaction: async (xdr: string, options?: { address?: string; networkPassphrase?: string; submit?: boolean; submitUrl?: string }) => {
+      const result = await kit.signTransaction(xdr, {
+        ...options,
+        address,
+        networkPassphrase,
+      });
       if (!result.signedTxXdr) throw new Error("The wallet did not return a signed transaction.");
-      return result.signedTxXdr;
+      return { signedTxXdr: result.signedTxXdr, signerAddress: result.signerAddress };
     },
   };
 }
