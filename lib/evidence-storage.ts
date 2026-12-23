@@ -12,7 +12,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 const BUCKET = process.env.COHORTA_EVIDENCE_BUCKET || "cohorta-evidence";
 const EVIDENCE_ORIGINS = [
   "https://cohorta-git-main-fawaz-ibrahims-projects.vercel.app",
-  "https://cohorta-6nxxs7h5x-fawaz-ibrahims-projects.vercel.app",
+  "https://cohorta-fawaz-ibrahims-projects.vercel.app",
+  "https://cohorta-brown.vercel.app",
 ];
 let client: S3Client | undefined;
 let corsSetup: Promise<void> | undefined;
@@ -94,9 +95,44 @@ export async function createEvidenceDownloadUrl(key: string) {
   return getSignedUrl(getEvidenceStorage(), new GetObjectCommand({ Bucket: BUCKET, Key: key, ResponseContentDisposition: "attachment", ResponseContentType: "application/octet-stream" }), { expiresIn: 300 });
 }
 
+function hasAscii(bytes: Uint8Array, offset: number, value: string) {
+  return Array.from(value).every((character, index) => bytes[offset + index] === character.charCodeAt(0));
+}
+
+function matchesEvidenceSignature(bytes: Uint8Array, contentType: string) {
+  switch (contentType) {
+    case "image/jpeg":
+      return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case "image/png":
+      return bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => bytes[index] === byte);
+    case "image/webp":
+      return bytes.length >= 12 && hasAscii(bytes, 0, "RIFF") && hasAscii(bytes, 8, "WEBP");
+    case "video/mp4":
+      return bytes.length >= 12 && hasAscii(bytes, 4, "ftyp");
+    case "application/pdf":
+      return bytes.length >= 5 && hasAscii(bytes, 0, "%PDF-");
+    default:
+      return false;
+  }
+}
+
 export async function verifyEvidenceObject(key: string) {
-  const result = await getEvidenceStorage().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
-  return Number(result.ContentLength ?? 0);
+  const storage = getEvidenceStorage();
+  const metadata = await storage.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+  const size = Number(metadata.ContentLength ?? 0);
+  const contentType = (metadata.ContentType ?? "").split(";")[0].trim().toLowerCase();
+  if (size < 1) return { size, validType: false, contentType };
+
+  // Only read the first 16 bytes. The actual file content, not the browser's
+  // MIME declaration or filename extension, determines the accepted type.
+  const sample = await storage.send(new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    Range: "bytes=0-15",
+  }));
+  const bytes = await sample.Body?.transformToByteArray();
+  const validType = Boolean(bytes && matchesEvidenceSignature(bytes, contentType));
+  return { size, validType, contentType };
 }
 
 export async function deleteEvidenceObject(key: string) {
