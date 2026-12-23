@@ -72,7 +72,8 @@ export async function deployCommitmentEscrow(input: {
   minParticipants: number;
   maxParticipants: number;
 }) {
-  if (!COHORTA_ESCROW_WASM_HASH || COHORTA_ESCROW_WASM_HASH === "pending-ci-build") {
+  const expectedWasmHash: string = COHORTA_ESCROW_WASM_HASH;
+  if (!expectedWasmHash || expectedWasmHash === "pending-ci-build") {
     throw new Error("The verified escrow build is still being prepared. Try again after the next deployment.");
   }
   const wasmResponse = await fetch("/wasm/cohorta_escrow.wasm", { cache: "force-cache" });
@@ -80,7 +81,7 @@ export async function deployCommitmentEscrow(input: {
   const wasm = new Uint8Array(await wasmResponse.arrayBuffer());
   const digest = await crypto.subtle.digest("SHA-256", wasm);
   const wasmHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  if (wasmHash !== COHORTA_ESCROW_WASM_HASH) {
+  if (wasmHash !== expectedWasmHash) {
     throw new Error("The downloaded escrow build does not match the verified build hash.");
   }
 
