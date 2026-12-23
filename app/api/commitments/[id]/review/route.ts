@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -8,6 +9,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
+    if (!(await withinRateLimit(request, user.id, "review_evidence", 30, 3600))) {
+      return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
+    }
     const { id } = await context.params;
     const body = await request.json();
     const submissionId = String(body.submissionId ?? "");
