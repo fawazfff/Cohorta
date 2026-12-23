@@ -38,21 +38,22 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [message, setMessage] = useState("");
   const [evidenceUrl, setEvidenceUrl] = useState("");
   const [evidenceNote, setEvidenceNote] = useState("");
+  const detailUrl = "/api/commitments/" + id + (inviteCode ? "?code=" + encodeURIComponent(inviteCode) : "");
 
   const refresh = useCallback(async () => {
-    const response = await fetch("/api/commitments/" + id, { cache: "no-store" });
+    const response = await fetch(detailUrl, { cache: "no-store" });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not load commitment.");
     setItem(data.commitment);
     setMembers(data.members ?? []);
     setEvidence(data.evidence ?? []);
     setCurrentUser(data.currentUser ?? null);
-  }, [id]);
+  }, [detailUrl]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetch("/api/commitments/" + id, { cache: "no-store" })
+    fetch(detailUrl, { cache: "no-store" })
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load commitment.");
@@ -65,7 +66,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "Could not load commitment."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [id, authenticated]);
+  }, [detailUrl, authenticated]);
 
   const myMember = useMemo(
     () => currentUser ? members.find(member => member.user_id === currentUser.id) ?? null : null,
