@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 const USDC_TESTNET_CONTRACT = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect and verify your wallet before creating a commitment." }, { status: 401 });
+    if (!(await withinRateLimit(request, user.id, "create_commitment", 5, 3600))) {
+      return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
+    }
     const body = await request.json();
     const title = String(body.title ?? "").trim();
     const description = String(body.description ?? "").trim();
