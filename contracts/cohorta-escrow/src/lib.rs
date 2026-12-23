@@ -1,7 +1,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, symbol_short, token, panic_with_error, Address, Env, Vec,
+    contract, contracterror, contractimpl, contracttype, contractevent, token, panic_with_error, Address, Env, Vec,
 };
 
 #[contracterror]
@@ -39,6 +39,21 @@ enum DataKey {
     Config,
     Participants,
     Deposited(Address),
+}
+
+#[contractevent]
+pub struct EscrowRefunded {
+    pub participants: u32,
+}
+
+#[contractevent]
+pub struct EscrowSettled {
+    pub winners: u32,
+}
+
+#[contractevent]
+pub struct EscrowCancelled {
+    pub participants: u32,
 }
 
 #[contract]
@@ -87,7 +102,7 @@ impl CohortaEscrow {
     /// A participant authorises an exact USDC deposit into this escrow.
     pub fn deposit(env: Env, participant: Address) -> Result<(), EscrowError> {
         participant.require_auth();
-        let mut config = Self::config(&env)?;
+        let config = Self::config(&env)?;
         if config.settled {
             return Err(EscrowError::AlreadySettled);
         }
@@ -162,7 +177,7 @@ impl CohortaEscrow {
             Self::refund_all(&env, &config, &participants);
             config.settled = true;
             env.storage().instance().set(&DataKey::Config, &config);
-            env.events().publish((symbol_short!("refunded"),), participants.len());
+            EscrowRefunded { participants: participants.len() }.publish(&env);
             return Ok(0);
         }
 
@@ -195,7 +210,7 @@ impl CohortaEscrow {
 
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
-        env.events().publish((symbol_short!("settled"),), successful.len());
+        EscrowSettled { winners: successful.len() }.publish(&env);
         Ok(successful.len())
     }
 
@@ -222,7 +237,7 @@ impl CohortaEscrow {
         Self::refund_all(&env, &config, &participants);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
-        env.events().publish((symbol_short!("cancelled"),), participants.len());
+        EscrowCancelled { participants: participants.len() }.publish(&env);
         Ok(())
     }
 
@@ -275,7 +290,7 @@ mod test {
         let alice = Address::generate(&env);
         let bob = Address::generate(&env);
         let carol = Address::generate(&env);
-        let token_address = env.register_stellar_asset_contract(admin.clone());
+        let token_address = env.register_stellar_asset_contract_v2(admin.clone()).address();
         let token = StellarAssetClient::new(&env, &token_address);
         token.mint(&alice, &1_000);
         token.mint(&bob, &1_000);
