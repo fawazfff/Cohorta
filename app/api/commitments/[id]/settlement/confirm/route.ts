@@ -77,12 +77,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     const unresolvedEvidence = Number(unresolvedRows[0]?.count ?? 0);
     const refunded = state[0] === true;
-    const expectedRefund = members.length < Number(commitment.min_participants) || winners.length === 0 || unresolvedEvidence > 0;
+    const cancelled = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_cancelled", [user.wallet_address]);
+    const expectedRefund = cancelled || members.length < Number(commitment.min_participants) || winners.length === 0 || unresolvedEvidence > 0;
     if (refunded !== expectedRefund) {
       return NextResponse.json({ error: "The on-chain refund result does not match the final group review state." }, { status: 409 });
     }
 
-    const expectedEvent = refunded ? "escrow_refunded" : "escrow_settled";
+    const expectedEvent = refunded ? (cancelled ? "escrow_cancelled" : "escrow_refunded") : "escrow_settled";
     if (!hasContractEvent(transaction, commitment.contract_id, expectedEvent, [user.wallet_address])) {
       return NextResponse.json({ error: "This transaction does not contain the expected settlement event from this escrow and organiser." }, { status: 400 });
     }
@@ -124,13 +125,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       "WITH updated_commitment AS (UPDATE commitments SET status = $2, settlement_tx_hash = $3, updated_at = now() WHERE id = $1::uuid AND settlement_tx_hash IS NULL RETURNING id), inserted_payouts AS (INSERT INTO payout_records (commitment_id, user_id, amount, payout_type, status) SELECT $1::uuid, p.user_id, p.amount, p.payout_type, 'confirmed' FROM jsonb_to_recordset($4::jsonb) AS p(user_id uuid, amount numeric, payout_type text) WHERE EXISTS (SELECT 1 FROM updated_commitment) RETURNING id), updated_members AS (UPDATE commitment_members m SET deposit_status = CASE WHEN $5::boolean THEN 'refunded' WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text($6::jsonb) AS winner(user_id) WHERE winner.user_id = m.user_id::text) THEN 'confirmed' ELSE 'forfeited' END WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' AND EXISTS (SELECT 1 FROM updated_commitment) RETURNING id), inserted_event AS (INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) SELECT $1::uuid, $7::uuid, $8, $9::jsonb, $3 WHERE EXISTS (SELECT 1 FROM updated_commitment) RETURNING id) SELECT COUNT(*)::int AS updated FROM updated_commitment",
       [
         id,
-        refunded ? "refunded" : "completed",
+        cancelled ? "cancelled" : refunded ? "refunded" : "completed",
         txHash,
         JSON.stringify(payoutRows),
         refunded,
         JSON.stringify(winners.map(member => member.user_id)),
         user.id,
-        refunded ? "settlement.refunded" : "settlement.completed",
+        cancelled ? "commitment.cancelled" : refunded ? "settlement.refunded" : "settlement.completed",
         JSON.stringify({ participantCount: members.length, winnerCount: winners.length, unresolvedEvidence }),
       ],
     );
