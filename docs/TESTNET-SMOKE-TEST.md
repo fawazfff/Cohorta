@@ -21,7 +21,7 @@ Run this only after the latest `main` commit is deployed to Vercel. Use Testnet 
 7. Submit evidence from all three participants. Test one private file upload and one HTTPS link.
 8. Wait until the commitment deadline. The review period begins at the deadline and defaults to 24 hours.
 9. Review submissions with wallets other than the submitter. Confirm an organiser cannot approve their own evidence.
-10. Reject one participant, submit one appeal with updated evidence, and review the appeal once.
+10. Reject one participant, submit one appeal with updated evidence, then reject the appeal for this payout scenario so the final result remains two approved and one rejected.
 11. After the review period closes and all evidence is resolved, settle from the organiser wallet.
 
 Expected payout when two of three participants are approved:
@@ -29,6 +29,15 @@ Expected payout when two of three participants are approved:
 - Each approved participant receives their 2 USDC deposit back.
 - The two approved participants split the forfeited 2 USDC, so each receives 1 USDC in reward share.
 - The rejected participant forfeits their 2 USDC deposit.
+
+## Successful appeal scenario
+
+Use a separate commitment or repeat the payout test with a different outcome:
+
+1. Have one participant receive an initial rejection.
+2. Submit their one allowed appeal with stronger evidence.
+3. Approve the appeal through the normal review process.
+4. Confirm the participant becomes approved and receives their deposit back if the group settles successfully.
 
 ## Cancellation and refund scenario
 
