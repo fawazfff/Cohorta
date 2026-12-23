@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect,useState } from "react";
 type Item={id:string;title:string;description:string;deadline:string;deposit_amount:string;max_participants:number;min_participants:number;member_count:number;funded_count:number;invite_code:string;status:string};
 export default function ExploreClient(){
