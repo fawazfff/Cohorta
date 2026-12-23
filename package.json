@@ -12,7 +12,9 @@
     "@neondatabase/serverless": "^1.0.2",
     "next": "^15.5.9",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "@stellar-wallets-kit/kit": "3.0.0-beta.1",
+    "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
     "@neon/config": "^1.0.0",
