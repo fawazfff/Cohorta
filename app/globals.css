@@ -2134,3 +2134,11 @@ button:disabled { cursor: not-allowed; }
 
 .payout-summary{margin:34px 0;padding:20px 22px;background:var(--paper);border:1px solid var(--line);max-width:760px}
 .payout-summary h2{font-size:28px;letter-spacing:-.04em;margin:10px 0 16px}
+
+
+/* Cohorta linked-circles identity */
+.brand-logo-mark,
+.app-brand .brand-mark.brand-logo-mark { background: transparent; border-radius: 0; overflow: visible; }
+.brand-logo-mark img { display: block; width: 36px; height: 36px; object-fit: contain; }
+.wallet-gate-mark { background: transparent; border-radius: 0; color: inherit; }
+.wallet-gate-mark img { display: block; width: 50px; height: 50px; object-fit: contain; }
