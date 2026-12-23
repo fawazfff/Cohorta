@@ -54,7 +54,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const { kit, networkPassphrase } = await getKit();
       const selected = await kit.authModal();
       const walletAddress = selected.address;
-
       const challengeResponse = await fetch("/api/auth/challenge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -96,7 +95,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const { kit } = await getKit();
       await kit.disconnect();
     } catch {
-      // The server session is still cleared locally below.
+      // Clear the local session state even if the wallet extension is unavailable.
     }
     setAddress(null);
     setAuthenticated(false);
@@ -107,7 +106,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     () => ({ address, connecting, authenticated, error, connect, disconnect }),
     [address, connecting, authenticated, error, connect, disconnect],
   );
-
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
