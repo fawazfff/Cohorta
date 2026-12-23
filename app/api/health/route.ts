@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const sql = getDb();
-    const result = await sql`SELECT current_database() AS database, current_timestamp AS checked_at`;
+    await sql`SELECT 1`;
     return NextResponse.json(
-      { ok: true, database: result[0]?.database, checkedAt: result[0]?.checked_at },
+      { ok: true },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
