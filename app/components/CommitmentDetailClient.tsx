@@ -164,12 +164,12 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     if (!address || !item?.contract_id) return;
     setBusy("deposit"); setError(""); setMessage("");
     try {
-      if (registeredCount < item.min_participants) throw new Error("The minimum group size has not been registered yet.");
-      if (!registered) throw new Error("The organiser has not registered your wallet yet.");
       if (pendingDepositHash) {
         await confirmDeposit(pendingDepositHash);
         return;
       }
+      if (registeredCount < item.min_participants) throw new Error("The minimum group size has not been registered yet.");
+      if (!registered) throw new Error("The organiser has not registered your wallet yet.");
       const { ensureUsdcTrustline, depositIntoEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
       const trustline = await ensureUsdcTrustline(address, signer);
@@ -320,7 +320,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow ↗"}</button>}
           {pendingContract&&!item.contract_id&&<button className="secondary-wide" disabled={busy==="verify-contract"} onClick={retryContractRegistration}>{busy==="verify-contract"?"Verifying…":"Verify existing deployment"}</button>}
           {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM ↗</a></div>}
-          {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ↗"}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
+          {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ("+registeredCount+"/"+members.length+") ↗"}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
           {isCreator&&item.contract_id&&!settled&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":pendingSettlementHash?"Confirm settlement ↗":"Settle commitment ↗"}</button>}
           {registrationTxHash&&<div className="contract-status"><a href={"https://stellar.expert/explorer/testnet/tx/"+registrationTxHash} target="_blank" rel="noreferrer">Wallet registration receipt ↗</a></div>}
           {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM ↗</a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC ↗</a></div>}
