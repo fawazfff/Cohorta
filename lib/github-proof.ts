@@ -77,7 +77,7 @@ export async function verifyGithubProof(
     return { status: "rejected", ref, reason: `GitHub verification failed (${response.status}). Try again.` };
   }
   const data = await response.json().catch(() => null) as
-    | { commit?: { committer?: { date?: string }; author?: { date?: string } }; head?: { sha?: string } }
+    | { commit?: { committer?: { date?: string }; author?: { date?: string } }; head?: { sha?: string; repo?: { full_name?: string } | null } }
     | null;
   let activityAt: string | undefined;
   if (ref.kind === "commit") {
@@ -87,12 +87,15 @@ export async function verifyGithubProof(
     // latest commit on the PR branch so discussion-only activity cannot pass
     // the build-in-public freshness check.
     const headSha = data?.head?.sha;
-    if (!headSha || !/^[0-9a-f]{40}$/i.test(headSha)) {
+    const headRepository = data?.head?.repo?.full_name || `${ref.owner}/${ref.repo}`;
+    const [headOwner, headRepo] = headRepository.split("/");
+    if (!headSha || !/^[0-9a-f]{40}$/i.test(headSha) ||
+      !headOwner || !headRepo || !OWNER_REPO.test(headOwner) || !OWNER_REPO.test(headRepo)) {
       return { status: "rejected", ref, reason: "GitHub did not return the pull request's latest commit." };
     }
     try {
       const headResponse = await fetchFn(
-        `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${headSha}`,
+        `https://api.github.com/repos/${headOwner}/${headRepo}/commits/${headSha}`,
         { headers, signal: AbortSignal.timeout(8000) },
       );
       if (!headResponse.ok) {
