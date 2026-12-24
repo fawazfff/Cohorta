@@ -1,7 +1,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, contractevent, token, panic_with_error, Address, Env, Vec,
+    contract, contracterror, contractimpl, contracttype, contractevent, token, panic_with_error, Address, BytesN, Env, Vec,
 };
 
 #[contracterror]
@@ -51,6 +51,8 @@ enum DataKey {
     Winners,
     Refunded,
     CompletionRound(Address),
+    EvidenceHash(Address, u32),
+    RefundedParticipants,
     Vote(Address, Address, u32),
     VoteCounts(Address, u32),
 }
@@ -162,6 +164,9 @@ impl CohortaEscrow {
             .instance()
             .set(&DataKey::Participants, &Vec::<Address>::new(&env));
         env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+        env.storage()
+            .instance()
+            .set(&DataKey::RefundedParticipants, &Vec::<Address>::new(&env));
         env.storage().instance().set(&DataKey::Refunded, &false);
         let mut registered = Vec::new(&env);
         registered.push_back(admin);
@@ -286,7 +291,7 @@ impl CohortaEscrow {
     }
 
     /// A deposited member records completion. Round 2 is one appeal after rejection.
-    pub fn submit_completion(env: Env, participant: Address, round: u32) -> Result<(), EscrowError> {
+    pub fn submit_completion(env: Env, participant: Address, round: u32, evidence_hash: BytesN<32>) -> Result<(), EscrowError> {
         participant.require_auth();
         Self::extend_instance_ttl(&env);
         let config = Self::config(&env)?;
@@ -304,8 +309,11 @@ impl CohortaEscrow {
             if current_round == 1 {
                 let (total, approvals): (u32, u32) = env.storage().persistent()
                     .get(&DataKey::VoteCounts(participant.clone(), 1)).unwrap_or((0, 0));
-                let quorum = participants.len().saturating_sub(1) / 2 + 1;
-                if total < quorum || approvals > total - approvals {
+                // An appeal opens only after every eligible peer has voted
+                // and the result is a rejection. This stops a 1-1 split in a
+                // four-person group from rejecting before the last vote.
+                let eligible = participants.len().saturating_sub(1);
+                if total < eligible || approvals > total - approvals {
                     return Err(EscrowError::AppealNotAvailable);
                 }
             } else if current_round != 2 {
@@ -317,6 +325,17 @@ impl CohortaEscrow {
         if round > current_round {
             env.storage().persistent().set(&key, &round);
             Self::extend_persistent_ttl(&env, &key);
+        }
+        // Bind the vote to one exact evidence payload. The file/link stays
+        // off-chain, but it cannot be swapped after voting begins.
+        let hash_key = DataKey::EvidenceHash(participant.clone(), round);
+        if let Some(existing) = env.storage().persistent().get::<_, BytesN<32>>(&hash_key) {
+            if existing != evidence_hash {
+                return Err(EscrowError::InvalidConfiguration);
+            }
+        } else {
+            env.storage().persistent().set(&hash_key, &evidence_hash);
+            Self::extend_persistent_ttl(&env, &hash_key);
         }
         // Re-publish on retries to allow recovery if the API sync failed.
         EscrowCompletionSubmitted { participant, round }.publish(&env);
@@ -342,10 +361,9 @@ impl CohortaEscrow {
         if env.storage().persistent().has(&vote_key) { return Err(EscrowError::AlreadyVoted); }
         let counts_key = DataKey::VoteCounts(participant.clone(), round);
         let (total, approvals): (u32, u32) = env.storage().persistent().get(&counts_key).unwrap_or((0, 0));
-        let quorum = participants.len().saturating_sub(1) / 2 + 1;
-        if total >= quorum {
-            return Err(EscrowError::VotingClosed);
-        }
+        // Every eligible peer may vote until the review window closes.
+        // Closing at a bare quorum let early voters decide a tie before
+        // the remaining peers could vote.
         env.storage().persistent().set(&vote_key, &approved);
         env.storage().persistent().set(&counts_key, &(total + 1, approvals + if approved { 1 } else { 0 }));
         Self::extend_persistent_ttl(&env, &vote_key);
@@ -356,6 +374,19 @@ impl CohortaEscrow {
 
     pub fn completion_round(env: Env, participant: Address) -> u32 {
         env.storage().persistent().get(&DataKey::CompletionRound(participant)).unwrap_or(0)
+    }
+
+    pub fn evidence_hash(env: Env, participant: Address) -> Option<BytesN<32>> {
+        let round: u32 = env.storage().persistent().get(&DataKey::CompletionRound(participant.clone())).unwrap_or(0);
+        if round == 0 { return None; }
+        env.storage().persistent().get(&DataKey::EvidenceHash(participant, round))
+    }
+
+    pub fn refunded_participants(env: Env) -> Vec<Address> {
+        env.storage()
+            .instance()
+            .get(&DataKey::RefundedParticipants)
+            .unwrap_or(Vec::new(&env))
     }
 
     pub fn vote_summary(env: Env, participant: Address) -> (u32, u32) {
@@ -383,36 +414,42 @@ impl CohortaEscrow {
         let settlement_time = config.deadline.saturating_add(config.review_period_secs);
         if env.ledger().timestamp() < settlement_time { return Err(EscrowError::SettlementTooEarly); }
         let participants: Vec<Address> = env.storage().instance().get(&DataKey::Participants).unwrap_or(Vec::new(&env));
-        let quorum = participants.len().saturating_sub(1) / 2 + 1;
         let mut successful: Vec<Address> = Vec::new(&env);
-        let mut unresolved = false;
+        // Submitted but received zero votes: refund only that member.
+        // Refusing to review can no longer force a whole-group refund,
+        // and the group cannot steal an unreviewed member's stake.
+        let mut unresolved_refunds: Vec<Address> = Vec::new(&env);
         for participant in participants.iter() {
             let round: u32 = env.storage().persistent().get(&DataKey::CompletionRound(participant.clone())).unwrap_or(0);
             if round == 0 { continue; }
             let (total, approvals): (u32, u32) = env.storage().persistent()
                 .get(&DataKey::VoteCounts(participant.clone(), round)).unwrap_or((0, 0));
-            if total < quorum {
-                unresolved = true;
+            if total == 0 {
+                unresolved_refunds.push_back(participant);
             } else if approvals > total - approvals {
                 successful.push_back(participant);
             }
         }
-        if participants.len() < config.min_participants || unresolved || successful.is_empty() {
+        if participants.len() < config.min_participants || successful.is_empty() {
             Self::refund_all(&env, &config, &participants);
             env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+            env.storage().instance().set(&DataKey::RefundedParticipants, &participants);
             env.storage().instance().set(&DataKey::Refunded, &true);
             config.settled = true;
             env.storage().instance().set(&DataKey::Config, &config);
             EscrowRefunded { admin: config.admin.clone(), participants: participants.len() }.publish(&env);
             return Ok(0);
         }
-        let participant_count = participants.len() as i128;
+        let forfeited_count = participants.len() - successful.len() - unresolved_refunds.len();
         let winner_count = successful.len() as i128;
-        let forfeited_total = (participant_count - winner_count) * config.deposit_amount;
+        let forfeited_total = forfeited_count as i128 * config.deposit_amount;
         let reward_per_winner = forfeited_total / winner_count;
         let remainder = forfeited_total % winner_count;
         let escrow_address = env.current_contract_address();
         let token_client = token::Client::new(&env, &config.token);
+        for participant in unresolved_refunds.iter() {
+            token_client.transfer(&escrow_address, &participant, &config.deposit_amount);
+        }
         let mut first_winner = true;
         for winner in successful.iter() {
             let extra = if first_winner { remainder } else { 0 };
@@ -420,6 +457,7 @@ impl CohortaEscrow {
             token_client.transfer(&escrow_address, &winner, &(config.deposit_amount + reward_per_winner + extra));
         }
         env.storage().instance().set(&DataKey::Winners, &successful);
+        env.storage().instance().set(&DataKey::RefundedParticipants, &unresolved_refunds);
         env.storage().instance().set(&DataKey::Refunded, &false);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
@@ -450,6 +488,7 @@ impl CohortaEscrow {
             .unwrap_or(Vec::new(&env));
         Self::refund_all(&env, &config, &participants);
         env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+        env.storage().instance().set(&DataKey::RefundedParticipants, &participants);
         env.storage().instance().set(&DataKey::Refunded, &true);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
@@ -481,6 +520,7 @@ impl CohortaEscrow {
             .unwrap_or(Vec::new(&env));
         Self::refund_all(&env, &config, &participants);
         env.storage().instance().set(&DataKey::Winners, &Vec::<Address>::new(&env));
+        env.storage().instance().set(&DataKey::RefundedParticipants, &participants);
         env.storage().instance().set(&DataKey::Refunded, &true);
         config.settled = true;
         env.storage().instance().set(&DataKey::Config, &config);
@@ -635,13 +675,13 @@ mod test {
 
     #[test]
     fn winners_recover_deposit_and_split_forfeiture() {
-        let (env, admin, alice, bob, carol, token_address, contract_id) = setup(2, 5);
+        let (env, _admin, alice, bob, carol, token_address, contract_id) = setup(2, 5);
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         client.deposit(&bob);
         client.deposit(&carol);
-        client.submit_completion(&alice, &1);
-        client.submit_completion(&bob, &1);
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
+        client.submit_completion(&bob, &1, &BytesN::from_array(&env, &[7_u8; 32]));
         env.ledger().set_timestamp(10);
         client.vote_completion(&bob, &alice, &true);
         client.vote_completion(&carol, &alice, &true);
@@ -660,7 +700,7 @@ mod test {
 
     #[test]
     fn settlement_is_rejected_before_review_period_ends() {
-        let (env, admin, alice, bob, _carol, _token_address, contract_id) = setup(2, 5);
+        let (env, _admin, alice, bob, _carol, _token_address, contract_id) = setup(2, 5);
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         client.deposit(&bob);
@@ -677,7 +717,7 @@ mod test {
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         client.deposit(&bob);
-        client.submit_completion(&alice, &1);
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
         env.ledger().set_timestamp(10);
         client.vote_completion(&bob, &alice, &true);
         assert!(matches!(client.try_vote_completion(&bob, &alice, &false), Err(Ok(EscrowError::AlreadyVoted))));
@@ -689,7 +729,7 @@ mod test {
     }
 
     #[test]
-    fn voting_closes_once_the_required_quorum_has_cast_votes() {
+    fn every_eligible_peer_can_vote_until_review_closes() {
         let (env, admin, alice, bob, carol, token_address, contract_id) = setup(2, 5);
         let dave = Address::generate(&env);
         let token = StellarAssetClient::new(&env, &token_address);
@@ -700,33 +740,35 @@ mod test {
         client.deposit(&bob);
         client.deposit(&carol);
         client.deposit(&dave);
-        client.submit_completion(&alice, &1);
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
         env.ledger().set_timestamp(10);
         client.vote_completion(&bob, &alice, &true);
         client.vote_completion(&carol, &alice, &true);
-        assert!(matches!(
-            client.try_vote_completion(&dave, &alice, &false),
-            Err(Ok(EscrowError::VotingClosed))
-        ));
-        assert_eq!(client.vote_summary(&alice), (2, 2));
+        client.vote_completion(&dave, &alice, &false);
+        assert_eq!(client.vote_summary(&alice), (3, 2));
     }
 
     #[test]
-    fn submitted_evidence_without_enough_votes_refunds_everyone() {
+    fn unreviewed_submission_refunds_only_that_member() {
         let (env, _admin, alice, bob, carol, token_address, contract_id) = setup(2, 5);
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         client.deposit(&bob);
         client.deposit(&carol);
-        client.submit_completion(&alice, &1);
+        // Alice submits but nobody votes on her. Bob submits and is approved.
+        // Carol never submits, so only Carol's deposit is forfeited.
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
+        client.submit_completion(&bob, &1, &BytesN::from_array(&env, &[8_u8; 32]));
         env.ledger().set_timestamp(10);
-        client.vote_completion(&bob, &alice, &true);
+        client.vote_completion(&alice, &bob, &true);
+        client.vote_completion(&carol, &bob, &true);
         env.ledger().set_timestamp(20);
-        assert_eq!(client.settle(), 0);
+        assert_eq!(client.settle(), 1);
         let token = StellarAssetClient::new(&env, &token_address);
         assert_eq!(token.balance(&alice), 1_000);
-        assert_eq!(token.balance(&bob), 1_000);
-        assert_eq!(token.balance(&carol), 1_000);
+        assert_eq!(token.balance(&bob), 1_100);
+        assert_eq!(token.balance(&carol), 900);
+        assert_eq!(client.refunded_participants().len(), 1);
     }
 
     #[test]
@@ -735,7 +777,7 @@ mod test {
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         client.deposit(&bob);
-        client.submit_completion(&alice, &1);
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
         env.ledger().set_timestamp(10);
         let outsider = Address::generate(&env);
         assert!(matches!(client.try_vote_completion(&outsider, &alice, &true), Err(Ok(EscrowError::NotParticipant))));
@@ -748,13 +790,13 @@ mod test {
         client.deposit(&alice);
         client.deposit(&bob);
         client.deposit(&carol);
-        client.submit_completion(&alice, &1);
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
         env.ledger().set_timestamp(10);
         client.vote_completion(&bob, &alice, &false);
         client.vote_completion(&carol, &alice, &false);
         env.ledger().set_timestamp(11);
-        client.submit_completion(&alice, &2);
-        client.submit_completion(&alice, &2);
+        client.submit_completion(&alice, &2, &BytesN::from_array(&env, &[7_u8; 32]));
+        client.submit_completion(&alice, &2, &BytesN::from_array(&env, &[7_u8; 32]));
         assert_eq!(client.completion_round(&alice), 2);
     }
 
@@ -776,7 +818,7 @@ mod test {
 
     #[test]
     fn underfilled_group_gets_refunded() {
-        let (env, admin, alice, _bob, _carol, token_address, contract_id) = setup(2, 5);
+        let (env, _admin, alice, _bob, _carol, token_address, contract_id) = setup(2, 5);
         let client = CohortaEscrowClient::new(&env, &contract_id);
         client.deposit(&alice);
         env.ledger().with_mut(|ledger| ledger.timestamp = 20);

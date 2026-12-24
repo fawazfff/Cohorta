@@ -35,13 +35,13 @@ export default function Home() {
       <div className="simple-steps">
         <Link className="simple-step-link" href="/start"><article><span>1</span><h3>Set the terms</h3><p>Choose the goal, deadline, deposit, group size and how success will be checked.</p><em>Create a commitment </em></article></Link>
         <Link className="simple-step-link" href="/explore"><article><span>2</span><h3>Bring your people</h3><p>Share one invite link. Everyone joins with their own Stellar wallet and accepts the rules.</p><em>Explore the workspace </em></article></Link>
-        <Link className="simple-step-link" href="/how-it-works"><article><span>3</span><h3>Follow through</h3><p>Submit evidence, review outcomes and settle the pool on Stellar Testnet.</p><em>See your commitments </em></article></Link>
+        <Link className="simple-step-link" href="/how-it-works"><article><span>3</span><h3>Follow through</h3><p>Check in daily, submit evidence, review outcomes and settle the pool on Stellar Testnet.</p><em>See your commitments </em></article></Link>
       </div>
       <section className="flynet-proof cohort-proof">
         <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The Soroban contract enforces the agreed settlement and pays successful members automatically.</p></div>
         <div className="proof-list">
           <Link href="/start">One commitment, one shared agreement <b></b></Link>
-          <Link href="/how-it-works">Evidence and peer review <b></b></Link>
+          <Link href="/how-it-works">Daily proof, evidence hash and peer review <b></b></Link>
           <Link href="/how-it-works">Transparent testnet transactions <b></b></Link>
           <Link href="/how-it-works">Deposits returned to successful members <b></b></Link>
         </div>
