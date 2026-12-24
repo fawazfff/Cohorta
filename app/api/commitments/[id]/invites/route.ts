@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 import { isStellarPublicKey } from "@/lib/stellar-auth";
-import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
