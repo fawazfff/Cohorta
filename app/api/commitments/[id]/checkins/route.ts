@@ -59,10 +59,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
     }
     const evidenceHash = sha256Hex(`${id}:${item.member_id}:${today}:${evidenceUrl}`);
-    const saved = await sql.query(
-      "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note, verification_status, verification_detail) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7, $8, $9) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note, verification_status = EXCLUDED.verification_status, verification_detail = EXCLUDED.verification_detail RETURNING id::text",
-      [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note, verificationStatus, verificationDetail],
-    );
+    let saved;
+    try {
+      saved = await sql.query(
+        "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note, verification_status, verification_detail) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7, $8, $9) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note, verification_status = EXCLUDED.verification_status, verification_detail = EXCLUDED.verification_detail RETURNING id::text",
+        [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note, verificationStatus, verificationDetail],
+      );
+    } catch (error) {
+      // Keep older databases usable only when the v3 verification columns
+      // are the missing piece. Do not hide unrelated database failures.
+      if ((error as { code?: string })?.code !== "42703") throw error;
+      saved = await sql.query(
+        "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note RETURNING id::text",
+        [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note],
+      );
+    }
     const counts = await sql.query(
       "SELECT COUNT(*)::int AS count FROM daily_checkins WHERE member_id = $1::uuid",
       [item.member_id],
