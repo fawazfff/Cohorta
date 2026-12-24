@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
+import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
@@ -10,6 +11,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   try {
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
+    if (!(await withinRateLimit(request, user.id, "prepare_settlement", 10, 60))) {
+      return NextResponse.json({ error: "Too many settlement checks. Please wait and try again." }, { status: 429 });
+    }
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
 
