@@ -92,7 +92,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "The database participant count does not match the escrow contract." }, { status: 409 });
     }
 
-    const winners = members.filter(member => member.completion_status === "approved");
     const unresolvedRows = await sql.query(
       "SELECT COUNT(*)::int AS count FROM evidence_submissions WHERE commitment_id = $1::uuid AND review_status IN ('pending', 'appealed')",
       [id],
@@ -117,10 +116,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "This transaction does not contain the expected settlement event from this escrow and organiser." }, { status: 400 });
     }
 
-    const onChainWinners = state[1].map(address => String(address)).sort();
-    const winnerAddresses = new Set(onChainWinners);
-    const winners = members.filter(member => winnerAddresses.has(String(member.wallet_address)));
-    if (winners.length !== onChainWinners.length) {
+    const onChainWinners = state[1].map(address => String(address));
+    const membersByWallet = new Map(members.map(member => [String(member.wallet_address), member]));
+    const winners = onChainWinners.map(address => membersByWallet.get(address)).filter(Boolean) as typeof members;
+    let onChainRefunded: string[] = [];
+    try {
+      const refundedState = await server.queryContract(commitment.contract_id, "refunded_participants", {}, Networks.TESTNET);
+      if (Array.isArray(refundedState.result)) onChainRefunded = refundedState.result.map(address => String(address));
+    } catch {
+      onChainRefunded = refunded ? members.map(member => String(member.wallet_address)) : [];
+    }
+    const refundedMembers = onChainRefunded.map(address => membersByWallet.get(address)).filter(Boolean) as typeof members;
+    if (winners.length !== onChainWinners.length || refundedMembers.length !== onChainRefunded.length) {
       return NextResponse.json({ error: "The escrow returned a wallet that is not part of this commitment." }, { status: 409 });
     }
     if (refunded && onChainWinners.length !== 0) {
@@ -133,7 +140,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const depositUnits = toUsdcUnits(String(commitment.deposit_amount));
     const forfeitedUnits = refunded
       ? BigInt(0)
-      : BigInt(members.length - winners.length) * depositUnits;
+      : BigInt(members.length - winners.length - refundedMembers.length) * depositUnits;
     const winnerCount = BigInt(winners.length);
     const shareUnits = winnerCount > BigInt(0) ? forfeitedUnits / winnerCount : BigInt(0);
     const remainderUnits = winnerCount > BigInt(0) ? forfeitedUnits % winnerCount : BigInt(0);
@@ -144,6 +151,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(depositUnits), payout_type: "refund" });
       }
     } else {
+      for (const member of refundedMembers) {
+        payoutRows.push({ user_id: member.user_id, amount: fromUsdcUnits(depositUnits), payout_type: "refund" });
+      }
       for (let index = 0; index < winners.length; index++) {
         const member = winners[index];
         const rewardUnits = shareUnits + (index === 0 ? remainderUnits : BigInt(0));
@@ -155,7 +165,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     const committed = await sql.query(
-      "WITH updated_commitment AS (UPDATE commitments SET status = $2, settlement_tx_hash = $3, updated_at = now() WHERE id = $1::uuid AND settlement_tx_hash IS NULL RETURNING id), inserted_payouts AS (INSERT INTO payout_records (commitment_id, user_id, amount, payout_type, status) SELECT $1::uuid, p.user_id, p.amount, p.payout_type, 'confirmed' FROM jsonb_to_recordset($4::jsonb) AS p(user_id uuid, amount numeric, payout_type text) WHERE EXISTS (SELECT 1 FROM updated_commitment) RETURNING id), updated_members AS (UPDATE commitment_members m SET deposit_status = CASE WHEN $5::boolean THEN 'refunded' WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text($6::jsonb) AS winner(user_id) WHERE winner.user_id = m.user_id::text) THEN 'confirmed' ELSE 'forfeited' END WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' AND EXISTS (SELECT 1 FROM updated_commitment) RETURNING id), inserted_event AS (INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) SELECT $1::uuid, $7::uuid, $8, $9::jsonb, $3 WHERE EXISTS (SELECT 1 FROM updated_commitment) RETURNING id) SELECT COUNT(*)::int AS updated FROM updated_commitment",
+      "WITH updated_commitment AS (UPDATE commitments SET status = $2, settlement_tx_hash = $3, updated_at = now() WHERE id = $1::uuid AND settlement_tx_hash IS NULL RETURNING id), inserted_payouts AS (INSERT INTO payout_records (commitment_id, user_id, amount, payout_type, status) SELECT $1::uuid, p.user_id, p.amount, p.payout_type, 'confirmed' FROM jsonb_to_recordset($4::jsonb) AS p(user_id uuid, amount numeric, payout_type text) WHERE EXISTS (SELECT 1 FROM updated_commitment) RETURNING id), updated_members AS (UPDATE commitment_members m SET deposit_status = CASE WHEN $5::boolean OR EXISTS (SELECT 1 FROM jsonb_array_elements_text($10::jsonb) AS refunded_user(user_id) WHERE refunded_user.user_id = m.user_id::text) THEN 'refunded' WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text($6::jsonb) AS winner(user_id) WHERE winner.user_id = m.user_id::text) THEN 'confirmed' ELSE 'forfeited' END WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' AND EXISTS (SELECT 1 FROM updated_commitment) RETURNING id), inserted_event AS (INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) SELECT $1::uuid, $7::uuid, $8, $9::jsonb, $3 WHERE EXISTS (SELECT 1 FROM updated_commitment) RETURNING id) SELECT COUNT(*)::int AS updated FROM updated_commitment",
       [
         id,
         cancelled ? "cancelled" : refunded ? "refunded" : "completed",
@@ -165,13 +175,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         JSON.stringify(winners.map(member => member.user_id)),
         user.id,
         cancelled ? "commitment.cancelled" : emergencyRefunded ? "settlement.emergency_refunded" : refunded ? "settlement.refunded" : "settlement.completed",
-        JSON.stringify({ participantCount: members.length, winnerCount: winners.length, unresolvedEvidence }),
+        JSON.stringify({ participantCount: members.length, winnerCount: winners.length, refundedCount: refundedMembers.length, unresolvedEvidence }),
+        JSON.stringify(refundedMembers.map(member => member.user_id)),
       ],
     );
     if (!committed[0]?.updated) {
       return NextResponse.json({ error: "This commitment was settled in another request. Refresh the page." }, { status: 409 });
     }
-    return NextResponse.json({ ok: true, refunded, emergencyRefunded, participantCount: members.length, winnerCount: winners.length, txHash });
+    return NextResponse.json({ ok: true, refunded, emergencyRefunded, participantCount: members.length, winnerCount: winners.length, refundedCount: refundedMembers.length, txHash });
   } catch (error) {
     console.error("settlement confirmation failed", error);
     return NextResponse.json({ error: "Could not confirm this settlement. Refresh and try again." }, { status: 503 });

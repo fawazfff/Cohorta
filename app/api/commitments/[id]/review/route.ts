@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT e.id::text, e.member_id::text, e.review_status, c.deadline, c.review_period_hours, c.status, c.settlement_tx_hash, c.contract_id, submitter.user_id::text AS submitter_user_id, submitter_user.wallet_address AS submitter_wallet_address, reviewer.deposit_status AS reviewer_deposit_status, reviewer_user.wallet_address AS reviewer_wallet_address, (SELECT COUNT(*)::int FROM commitment_members x WHERE x.commitment_id = c.id AND x.deposit_status = 'confirmed') AS member_count FROM evidence_submissions e JOIN commitment_members submitter ON submitter.id = e.member_id JOIN users submitter_user ON submitter_user.id = submitter.user_id JOIN commitments c ON c.id = e.commitment_id JOIN commitment_members reviewer ON reviewer.commitment_id = c.id AND reviewer.user_id = $3::uuid JOIN users reviewer_user ON reviewer_user.id = reviewer.user_id WHERE e.id = $2::uuid AND c.id = $1::uuid LIMIT 1",
+      "SELECT e.id::text, e.member_id::text, e.review_status, c.deadline, c.review_period_hours, c.review_period_secs, c.status, c.settlement_tx_hash, c.contract_id, submitter.user_id::text AS submitter_user_id, submitter_user.wallet_address AS submitter_wallet_address, reviewer.deposit_status AS reviewer_deposit_status, reviewer_user.wallet_address AS reviewer_wallet_address, (SELECT COUNT(*)::int FROM commitment_members x WHERE x.commitment_id = c.id AND x.deposit_status = 'confirmed') AS member_count FROM evidence_submissions e JOIN commitment_members submitter ON submitter.id = e.member_id JOIN users submitter_user ON submitter_user.id = submitter.user_id JOIN commitments c ON c.id = e.commitment_id JOIN commitment_members reviewer ON reviewer.commitment_id = c.id AND reviewer.user_id = $3::uuid JOIN users reviewer_user ON reviewer_user.id = reviewer.user_id WHERE e.id = $2::uuid AND c.id = $1::uuid LIMIT 1",
       [id, submissionId, user.id],
     );
     const item = rows[0];
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "Only deposited group members can review evidence." }, { status: 403 });
     }
     const opens = new Date(item.deadline).getTime();
-    const closes = opens + Number(item.review_period_hours) * 3_600_000;
+    const closes = opens + Number(item.review_period_secs ?? Number(item.review_period_hours) * 3600) * 1000;
     if (Date.now() < opens || Date.now() > closes) {
       return NextResponse.json({ error: "The evidence review window is not open." }, { status: 409 });
     }
@@ -84,19 +84,20 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const total = Number(counts[0].total);
     const approvals = Number(counts[0].approvals);
     const rejections = Number(counts[0].rejections);
-    const quorum = Math.floor((Number(item.member_count) - 1) / 2) + 1;
-    if (total >= quorum) {
+    const eligibleReviewers = Math.max(0, Number(item.member_count) - 1);
+    const finalized = eligibleReviewers > 0 && total >= eligibleReviewers;
+    if (finalized) {
       const result = approvals > rejections ? "approved" : "rejected";
       await sql.query("UPDATE evidence_submissions SET review_status = $1 WHERE id = $2::uuid", [result, submissionId]);
       await sql.query("UPDATE commitment_members SET completion_status = $1 WHERE id = $2::uuid", [result, item.member_id]);
     }
     await sql.query(
       "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, 'evidence.reviewed', $3::jsonb)",
-      [id, user.id, JSON.stringify({ submissionId, decision, totalReviews: total, quorum, txHash })],
+      [id, user.id, JSON.stringify({ submissionId, decision, totalReviews: total, eligibleReviewers, txHash })],
     );
     return NextResponse.json({
-      ok: true, totalReviews: total, quorum, finalized: total >= quorum,
-      result: total >= quorum ? (approvals > rejections ? "approved" : "rejected") : "pending",
+      ok: true, totalReviews: total, eligibleReviewers, finalized,
+      result: finalized ? (approvals > rejections ? "approved" : "rejected") : "pending",
     });
   } catch (error) {
     console.error("evidence review failed", error);
