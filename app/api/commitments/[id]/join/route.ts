@@ -46,9 +46,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const joined = await sql.query(
       "WITH locked AS MATERIALIZED (SELECT id, max_participants FROM commitments WHERE id = $1::uuid AND status IN ('open','locked') AND deadline > now() FOR UPDATE), inserted AS (INSERT INTO commitment_members (commitment_id, user_id, role, deposit_status) SELECT locked.id, $2::uuid, 'participant', 'pending' FROM locked WHERE (SELECT COUNT(*) FROM commitment_members current_members WHERE current_members.commitment_id = locked.id) < locked.max_participants ON CONFLICT (commitment_id, user_id) DO NOTHING RETURNING id::text), event AS (INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) SELECT $1::uuid, $2::uuid, 'member.joined', $3::jsonb FROM inserted RETURNING id) SELECT id FROM inserted",
-      [id, user.id],
+      [id, user.id, JSON.stringify({ depositStatus: "pending", invitationUsed: false })],
     );
-    if (!joined.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: "pending" });
+    if (!joined.length) {
+      const existingAfterLock = await sql.query("SELECT id FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid LIMIT 1", [id, user.id]);
+      if (existingAfterLock.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: "pending" });
+      return NextResponse.json({ error: "This group is full or no longer accepting members." }, { status: 409 });
+    }
     return NextResponse.json({ ok: true, depositStatus: "pending", message: "You joined the group. Your place is pending a Testnet deposit." }, { status: 201 });
   } catch (error) {
     console.error("commitment join failed", error);
