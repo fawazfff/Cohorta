@@ -71,6 +71,7 @@ export async function deployCommitmentEscrow(input: {
   deadline: string;
   minParticipants: number;
   maxParticipants: number;
+  reviewPeriodSecs?: number;
 }) {
   const expectedWasmHash: string = COHORTA_ESCROW_WASM_HASH;
   if (!expectedWasmHash || expectedWasmHash === "pending-ci-build") {
@@ -123,7 +124,7 @@ export async function deployCommitmentEscrow(input: {
       token_address: new Address(input.tokenContract),
       deposit_amount: BigInt(Math.round(Number(input.depositAmount) * 10_000_000)),
       deadline: BigInt(Math.floor(new Date(input.deadline).getTime() / 1000)),
-      review_period_secs: BigInt(86400),
+      review_period_secs: BigInt(input.reviewPeriodSecs ?? 86400),
       min_participants: input.minParticipants,
       max_participants: input.maxParticipants,
     },
@@ -179,9 +180,11 @@ export async function registerMembersEscrow(contractId: string, signer: WalletSi
   return transactionHash(sent);
 }
 
-export async function submitCompletion(contractId: string, signer: WalletSigner, round: number) {
+export async function submitCompletion(contractId: string, signer: WalletSigner, round: number, evidenceHashHex: string) {
+  if (!/^[0-9a-f]{64}$/i.test(evidenceHashHex)) throw new Error("Evidence hash is invalid.");
+  const evidenceHash = Uint8Array.from(evidenceHashHex.match(/.{2}/g)!.map(byte => parseInt(byte, 16)));
   const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
-  const transaction = await Client.invoke(client, "submit_completion", { participant: new Address(signer.address), round });
+  const transaction = await Client.invoke(client, "submit_completion", { participant: new Address(signer.address), round, evidence_hash: evidenceHash });
   const sent = await transaction.signAndSend();
   unwrapContractResult(sent.result);
   return transactionHash(sent);

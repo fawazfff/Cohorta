@@ -18,17 +18,22 @@ Run this only after the latest `main` commit is deployed to Vercel. Use Testnet 
 4. Register all three wallets with the escrow contract.
 5. From each wallet, add the Testnet USDC trustline and deposit 2 USDC.
 6. Refresh the page after each transaction. Confirm the pending transaction can be recovered and the database state updates after confirmation.
-7. Submit evidence from all three participants. Test one private file upload and one HTTPS link.
+7. Complete the required daily check-ins with each member's proof code, then submit final evidence from all three participants. Test one private file upload and one HTTPS link. Confirm the evidence hash shown by the API matches the on-chain completion record.
 8. Wait until the commitment deadline. The review period begins at the deadline and defaults to 24 hours.
 9. Review submissions with wallets other than the submitter. Confirm an organiser cannot approve their own evidence.
 10. Reject one participant, submit one appeal with updated evidence, then reject the appeal for this payout scenario so the final result remains two approved and one rejected.
-11. After the review period closes and all evidence is resolved, settle from the organiser wallet.
+11. After the review period closes, settle from any deposited member wallet.
+12. Repeat with one submitted member receiving zero votes: only that member should be refunded, while approved members still receive their payout.
 
 Expected payout when two of three participants are approved:
 
 - Each approved participant receives their 2 USDC deposit back.
 - The two approved participants split the forfeited 2 USDC, so each receives 1 USDC in reward share.
 - The rejected participant forfeits their 2 USDC deposit.
+
+## Judge demo scenario
+
+Create the 10-minute demo template with two or three wallets. It uses a five-minute review period so deposit, check-in, evidence, voting and settlement can be shown in one session. Record every transaction link.
 
 ## Successful appeal scenario
 
