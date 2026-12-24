@@ -40,7 +40,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     const evidence = user ? await getDb().query(
-      "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, u.wallet_address AS submitter_wallet_address, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid) ORDER BY e.submitted_at DESC",
+      "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, u.wallet_address AS submitter_wallet_address, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid AND reviewer.deposit_status = 'confirmed') ORDER BY e.submitted_at DESC",
       [id, user.id],
     ) : [];
     let registrationStatus = false;
@@ -64,8 +64,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       [id, user.id],
     ) : [];
     const checkins = user && rows[0].joined ? await getDb().query(
-      "SELECT dc.id::text, dc.member_id::text, dc.checkin_date::text, dc.proof_code, dc.evidence_url, dc.note, dc.created_at, u.display_name FROM daily_checkins dc JOIN commitment_members m ON m.id = dc.member_id JOIN users u ON u.id = m.user_id WHERE dc.commitment_id = $1::uuid ORDER BY dc.checkin_date DESC, dc.created_at DESC LIMIT 200",
-      [id],
+      "SELECT dc.id::text, dc.member_id::text, dc.checkin_date::text, dc.proof_code, dc.evidence_url, dc.note, dc.created_at, u.display_name FROM daily_checkins dc JOIN commitment_members m ON m.id = dc.member_id JOIN users u ON u.id = m.user_id WHERE dc.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members viewer WHERE viewer.commitment_id = $1::uuid AND viewer.user_id = $2::uuid AND viewer.deposit_status = 'confirmed') ORDER BY dc.checkin_date DESC, dc.created_at DESC LIMIT 200",
+      [id, user.id],
     ) : [];
     const myMember = user ? members.find((member: Record<string, unknown>) => member.user_id === user.id) : null;
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
