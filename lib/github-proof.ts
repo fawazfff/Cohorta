@@ -57,18 +57,16 @@ export async function verifyGithubProof(
   const apiUrl = ref.kind === "commit"
     ? `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${ref.sha}`
     : `https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`;
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "cohorta-proof-verifier",
+    ...(options.token || process.env.GITHUB_TOKEN
+      ? { Authorization: `Bearer ${options.token || process.env.GITHUB_TOKEN}` }
+      : {}),
+  };
   let response: Response;
   try {
-    response = await fetchFn(apiUrl, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "cohorta-proof-verifier",
-        ...(options.token || process.env.GITHUB_TOKEN
-          ? { Authorization: `Bearer ${options.token || process.env.GITHUB_TOKEN}` }
-          : {}),
-      },
-      signal: AbortSignal.timeout(8000),
-    });
+    response = await fetchFn(apiUrl, { headers, signal: AbortSignal.timeout(8000) });
   } catch {
     return { status: "rejected", ref, reason: "Could not reach GitHub to verify this proof. Try again." };
   }
@@ -79,11 +77,35 @@ export async function verifyGithubProof(
     return { status: "rejected", ref, reason: `GitHub verification failed (${response.status}). Try again.` };
   }
   const data = await response.json().catch(() => null) as
-    | { commit?: { committer?: { date?: string }; author?: { date?: string } }; created_at?: string; updated_at?: string }
+    | { commit?: { committer?: { date?: string }; author?: { date?: string } }; head?: { sha?: string } }
     | null;
-  const activityAt = ref.kind === "commit"
-    ? data?.commit?.committer?.date || data?.commit?.author?.date
-    : data?.updated_at || data?.created_at;
+  let activityAt: string | undefined;
+  if (ref.kind === "commit") {
+    activityAt = data?.commit?.committer?.date || data?.commit?.author?.date;
+  } else {
+    // PR updated_at also changes for comments, labels and reviews. Use the
+    // latest commit on the PR branch so discussion-only activity cannot pass
+    // the build-in-public freshness check.
+    const headSha = data?.head?.sha;
+    if (!headSha || !/^[0-9a-f]{40}$/i.test(headSha)) {
+      return { status: "rejected", ref, reason: "GitHub did not return the pull request's latest commit." };
+    }
+    try {
+      const headResponse = await fetchFn(
+        `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${headSha}`,
+        { headers, signal: AbortSignal.timeout(8000) },
+      );
+      if (!headResponse.ok) {
+        return { status: "rejected", ref, reason: `Could not verify the pull request's latest commit (${headResponse.status}). Try again.` };
+      }
+      const headCommit = await headResponse.json().catch(() => null) as
+        | { commit?: { committer?: { date?: string }; author?: { date?: string } } }
+        | null;
+      activityAt = headCommit?.commit?.committer?.date || headCommit?.commit?.author?.date;
+    } catch {
+      return { status: "rejected", ref, reason: "Could not reach GitHub to verify the pull request's latest commit. Try again." };
+    }
+  }
   if (!activityAt) {
     return { status: "rejected", ref, reason: "GitHub did not return a date for this proof." };
   }
