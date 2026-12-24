@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { notifyCommitmentMembers } from "@/lib/notifications";
 import { Address, Networks, rpc } from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
@@ -182,6 +183,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!committed[0]?.updated) {
       return NextResponse.json({ error: "This commitment was settled in another request. Refresh the page." }, { status: 409 });
     }
+    await notifyCommitmentMembers(sql, id, null, {
+      kind: "settlement_ready",
+      title: "Settlement complete",
+      body: "Your Cohorta group has settled on Stellar Testnet. Open the group to see payouts and the transaction.",
+    });
     return NextResponse.json({ ok: true, refunded, emergencyRefunded, participantCount: members.length, winnerCount: winners.length, refundedCount: refundedMembers.length, txHash });
   } catch (error) {
     console.error("settlement confirmation failed", error);

@@ -7,6 +7,7 @@ import { hasContractEvent } from "@/lib/stellar-events";
 import { verifyEvidenceObject, deleteEvidenceObject } from "@/lib/evidence-storage";
 import { sha256Hex } from "@/lib/proof-code";
 import { requiredCheckins } from "@/lib/cohorta-rules";
+import { notifyCommitmentMembers } from "@/lib/notifications";
 
 export const runtime = "nodejs";
 
@@ -127,6 +128,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb)",
       [id, user.id, appeal ? "evidence.appealed" : "evidence.submitted", JSON.stringify({ submissionId: saved[0].id, evidenceHash: computedEvidenceHash })],
     );
+    await notifyCommitmentMembers(sql, id, user.id, {
+      kind: "vote_needed",
+      title: "Evidence submitted — your vote is needed",
+      body: "A group member submitted evidence. Review it and cast your peer vote before the review window closes.",
+    });
     return NextResponse.json({ ok: true, submissionId: saved[0].id, appealed: appeal });
   } catch (error) {
     console.error("evidence submission failed", error);

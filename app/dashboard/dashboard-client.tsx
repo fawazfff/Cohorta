@@ -10,6 +10,7 @@ type Commitment = {
   max_participants: number; min_participants: number; visibility: string; verification_method: string;
   status: string; invite_code: string; member_count: number; funded_count: number; joined: boolean;
 };
+type NotificationItem = { id: string; commitment_id?: string | null; kind: string; title: string; body: string; read_at?: string | null };
 type EventItem = { id: string; event_type: string; created_at: string; commitment_title: string; tx_hash?: string | null };
 
 const money = (value: string | number) => Number(value).toFixed(2);
@@ -25,6 +26,7 @@ export default function DashboardClient() {
   const { address, authenticated, connecting, error: walletError, connect, disconnect } = useWallet();
   const [items, setItems] = useState<Commitment[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
@@ -52,10 +54,12 @@ export default function DashboardClient() {
     Promise.all([
       fetch("/api/commitments?scope=mine", { cache: "no-store" }).then(r => r.json()),
       fetch("/api/activity", { cache: "no-store" }).then(r => r.json()),
-    ]).then(([commitments, activity]) => {
+      fetch("/api/notifications", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+    ]).then(([commitments, activity, notifs]) => {
       if (!active) return;
       if (commitments.commitments) setItems(commitments.commitments);
       if (activity.events) setEvents(activity.events);
+      if (notifs.notifications) setNotifications(notifs.notifications);
     }).catch(() => setNotice("Couldn't load your workspace. Refresh to try again."))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -129,6 +133,7 @@ export default function DashboardClient() {
 
         <div className="content-section-head"><div><span className="micro-label">{tab==="activity"?"RECENT EVENTS":"YOUR GROUPS"}</span><h2>{tab==="activity"?"Recent activity":tab==="mine"?"All your commitments":"Your commitments"}</h2></div><Link className="quiet-link" href="/explore">Explore groups <span></span></Link></div>
         {notice&&<p className="workspace-notice" role="status">{notice}</p>}
+        {notifications.length>0&&<div className="workspace-notice" role="status"><b>Notifications ({notifications.filter(n=>!n.read_at).length} unread):</b><ul>{notifications.slice(0,5).map(n=><li key={n.id}>{n.commitment_id?<Link href={"/commitments/"+n.commitment_id}>{n.title}</Link>:<b>{n.title}</b>} — {n.body}</li>)}</ul><button onClick={()=>{fetch("/api/notifications",{method:"PATCH"}).then(()=>setNotifications(ns=>ns.map(n=>({...n,read_at:new Date().toISOString()}))));}}>Mark all read</button></div>}
         {tab==="overview"&&items.some(item=>new Date(item.deadline).getTime()-Date.now()<48*3600000&&!["completed","refunded","cancelled"].includes(item.status))&&<div className="workspace-notice" role="status"><b>Needs attention:</b> {items.filter(item=>new Date(item.deadline).getTime()-Date.now()<48*3600000&&!["completed","refunded","cancelled"].includes(item.status)).map(item=>item.title+" ("+dateLabel(item.deadline)+")").join(", ")}. Open the group to check in, submit evidence or vote.</div>}
         {loading?<div className="loading-state"><span className="loading-dot"/> Loading your workspace…</div>:tab==="activity"?(
           events.length===0?<div className="empty-state"><h3>No activity yet</h3><p>When you create or join a commitment, its activity will appear here.</p></div>:

@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 import { dailyProofCode, sha256Hex } from "@/lib/proof-code";
+import { verifyGithubProof } from "@/lib/github-proof";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT c.deadline, c.daily_checkins, c.duration_days, c.grace_days, m.id::text AS member_id FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
+      "SELECT c.deadline, c.daily_checkins, c.duration_days, c.grace_days, c.template, c.title, m.id::text AS member_id FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
     );
     const item = rows[0];
@@ -40,11 +41,34 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!note.toUpperCase().includes(proofCode)) {
       return NextResponse.json({ error: `Include today's proof code ${proofCode} in your note and in your photo/video proof.` }, { status: 400 });
     }
+    // Build-in-public groups get objective GitHub verification: a commit/PR
+    // proof must exist and be fresh. Other links stay peer-reviewed.
+    let verificationStatus = "peer_review";
+    let verificationDetail: string | null = null;
+    if (item.template === "build_in_public") {
+      const proof = await verifyGithubProof(evidenceUrl);
+      if (proof.status === "rejected") {
+        return NextResponse.json({ error: proof.reason }, { status: 400 });
+      }
+      if (proof.status === "verified") {
+        verificationStatus = "github_verified";
+        verificationDetail = `${proof.ref?.kind} ${proof.activityAt ?? ""}`.trim();
+      }
+    }
     const evidenceHash = sha256Hex(`${id}:${item.member_id}:${today}:${evidenceUrl}`);
-    const saved = await sql.query(
-      "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note RETURNING id::text",
-      [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note],
-    );
+    let saved;
+    try {
+      saved = await sql.query(
+        "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note, verification_status, verification_detail) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7, $8, $9) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note, verification_status = EXCLUDED.verification_status, verification_detail = EXCLUDED.verification_detail RETURNING id::text",
+        [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note, verificationStatus, verificationDetail],
+      );
+    } catch {
+      // v3 verification columns not migrated yet; save without them.
+      saved = await sql.query(
+        "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note RETURNING id::text",
+        [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note],
+      );
+    }
     const counts = await sql.query(
       "SELECT COUNT(*)::int AS count FROM daily_checkins WHERE member_id = $1::uuid",
       [item.member_id],
@@ -60,6 +84,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       proofCode,
       checkinCount: Number(counts[0].count),
       requiredCheckins: Math.max(1, Number(item.duration_days) - Number(item.grace_days)),
+      verificationStatus,
     });
   } catch (error) {
     console.error("daily check-in failed", error);

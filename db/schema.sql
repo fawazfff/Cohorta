@@ -185,3 +185,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS daily_checkins_evidence_hash_idx
   ON daily_checkins(evidence_hash);
 CREATE UNIQUE INDEX IF NOT EXISTS evidence_submissions_evidence_hash_idx
   ON evidence_submissions(evidence_hash) WHERE evidence_hash IS NOT NULL;
+
+-- Cohorta v3 migrations. Idempotent; run once on Neon before/with deploy.
+-- App code is fail-soft if these are missing, but notifications and
+-- GitHub-proof verification records need them to persist.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE daily_checkins ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'peer_review';
+ALTER TABLE daily_checkins ADD COLUMN IF NOT EXISTS verification_detail TEXT;
+CREATE TABLE IF NOT EXISTS notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  commitment_id UUID REFERENCES commitments(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('checkin_due','evidence_submitted','vote_needed','settlement_ready')),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_user_created_idx
+  ON notifications(user_id, created_at DESC);
