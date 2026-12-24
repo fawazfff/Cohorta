@@ -52,6 +52,31 @@ test("verifies pull-request freshness from its latest commit, not comments or me
   assert.equal(stale.status, "rejected");
 });
 
+test("resolves pull-request head commits from fork repositories", async () => {
+  const nowMs = Date.parse("2026-12-24T12:00:00Z");
+  const requested: string[] = [];
+  const result = await verifyGithubProof("https://github.com/upstream/project/pull/12", {
+    nowMs,
+    fetchFn: async (url: string) => {
+      requested.push(url);
+      if (url.endsWith("/pulls/12")) {
+        return new Response(JSON.stringify({
+          updated_at: "2026-12-24T11:59:00Z",
+          head: {
+            sha: "919388b74ce14293dcb29d546bf46cc0b252b78a",
+            repo: { full_name: "contributor/project-fork" },
+          },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        commit: { committer: { date: "2026-12-24T10:00:00Z" } },
+      }), { status: 200 });
+    },
+  });
+  assert.equal(result.status, "verified");
+  assert.ok(requested.some(url => url.includes("/repos/contributor/project-fork/commits/")));
+});
+
 test("verifies a fresh commit, rejects stale and missing proofs", async () => {
   const nowMs = Date.parse("2026-12-24T12:00:00Z");
   const url = "https://github.com/fawazfff/Cohorta/commit/919388b74ce14293dcb29d546bf46cc0b252b78a";
