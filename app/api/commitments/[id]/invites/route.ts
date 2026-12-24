@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
+import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
+    if (!(await withinRateLimit(request, user.id, "create_invite", 20, 3600))) {
+      return NextResponse.json({ error: "Too many invitations created. Please wait and try again." }, { status: 429 });
+    }
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
