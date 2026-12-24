@@ -32,7 +32,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT creator_id::text, deadline, deposit_amount::text, token_contract, min_participants, max_participants, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1",
+      "SELECT creator_id::text, deadline, deposit_amount::text, token_contract, min_participants, max_participants, review_period_secs, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1",
       [id],
     );
     const commitment = rows[0];
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       String(config[1]) !== commitment.token_contract ||
       BigInt(config[2] as bigint) !== expectedDeposit ||
       BigInt(config[3] as bigint) !== expectedDeadline ||
-      BigInt(config[4] as bigint) !== 86_400n ||
+      BigInt(config[4] as bigint) !== BigInt(commitment.review_period_secs ?? 86400) ||
       Number(config[5]) !== Number(commitment.min_participants) ||
       Number(config[6]) !== Number(commitment.max_participants) ||
       config[7] !== false
