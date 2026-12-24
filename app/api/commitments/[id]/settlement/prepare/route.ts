@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT id::text, creator_id::text, deadline, review_period_hours, min_participants, contract_id, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1",
+      "SELECT id::text, creator_id::text, deadline, review_period_hours, review_period_secs, min_participants, contract_id, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1",
       [id],
     );
     const commitment = rows[0];
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     if (!commitment.contract_id) return NextResponse.json({ error: "Escrow has not been deployed." }, { status: 409 });
     if (commitment.settlement_tx_hash) return NextResponse.json({ error: "This commitment is already settled." }, { status: 409 });
 
-    const settleAt = new Date(commitment.deadline).getTime() + Number(commitment.review_period_hours) * 3_600_000;
+    const settleAt = new Date(commitment.deadline).getTime() + Number(commitment.review_period_secs ?? Number(commitment.review_period_hours) * 3600) * 1000;
     if (Date.now() < settleAt) return NextResponse.json({ error: "The review period is still open." }, { status: 409 });
 
     const members = await sql.query(
@@ -38,9 +38,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       [id],
     );
     const server = new rpc.Server(RPC_URL);
-    const quorum = Math.floor(Math.max(0, members.length - 1) / 2) + 1;
     const winners: string[] = [];
-    let unresolvedVotes = false;
+    const unresolvedRefunds: string[] = [];
     for (const member of members) {
       const participant = new Address(String(member.wallet_address));
       const completion = await server.queryContract(String(commitment.contract_id), "completion_round", { participant }, Networks.TESTNET);
@@ -53,12 +52,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       }
       const total = Number(voteCounts[0]);
       const approvals = Number(voteCounts[1]);
-      if (total < quorum) unresolvedVotes = true;
+      if (total === 0) unresolvedRefunds.push(String(member.wallet_address));
       else if (approvals > total - approvals) winners.push(String(member.wallet_address));
     }
 
     const tooSmall = members.length < Number(commitment.min_participants);
-    const willRefund = tooSmall || unresolvedVotes || winners.length === 0;
+    const willRefund = tooSmall || winners.length === 0;
     const pendingRows = await sql.query(
       "SELECT COUNT(*)::int AS count FROM evidence_submissions WHERE commitment_id = $1::uuid AND review_status IN ('pending', 'appealed')",
       [id],
@@ -68,9 +67,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       depositedParticipants: members.length,
       minimumParticipants: Number(commitment.min_participants),
       willRefund,
-      refundReason: unresolvedVotes ? "unresolved_reviews" : tooSmall ? "minimum_not_met" : winners.length === 0 ? "no_successful_members" : null,
+      refundReason: tooSmall ? "minimum_not_met" : winners.length === 0 ? "no_successful_members" : null,
       unresolvedEvidence: Number(pendingRows[0]?.count ?? 0),
-      quorum,
+      unresolvedRefunds,
     });
   } catch (error) {
     console.error("settlement preparation failed", error);
