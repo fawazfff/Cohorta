@@ -26,13 +26,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT c.deadline, c.daily_checkins, c.duration_days, c.grace_days, c.template, c.title, m.id::text AS member_id FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
+      "SELECT c.deadline, c.status, c.daily_checkins, c.duration_days, c.grace_days, c.template, c.title, m.id::text AS member_id FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
     );
     const item = rows[0];
     if (!item) return NextResponse.json({ error: "Daily check-ins are available only to deposited members." }, { status: 403 });
     if (!item.daily_checkins) return NextResponse.json({ error: "Daily check-ins are not enabled for this group." }, { status: 409 });
-    if (Date.now() > new Date(item.deadline).getTime()) {
+    if (!["open", "locked"].includes(item.status)) {\n      return NextResponse.json({ error: "This commitment is no longer accepting daily check-ins." }, { status: 409 });\n    }\n    if (Date.now() >= new Date(item.deadline).getTime()) {
       return NextResponse.json({ error: "The commitment deadline has passed." }, { status: 409 });
     }
 
@@ -56,19 +56,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
     }
     const evidenceHash = sha256Hex(`${id}:${item.member_id}:${today}:${evidenceUrl}`);
-    let saved;
-    try {
-      saved = await sql.query(
-        "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note, verification_status, verification_detail) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7, $8, $9) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note, verification_status = EXCLUDED.verification_status, verification_detail = EXCLUDED.verification_detail RETURNING id::text",
-        [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note, verificationStatus, verificationDetail],
-      );
-    } catch {
-      // v3 verification columns not migrated yet; save without them.
-      saved = await sql.query(
-        "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note RETURNING id::text",
-        [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note],
-      );
-    }
+    const saved = await sql.query(
+      "INSERT INTO daily_checkins (commitment_id, member_id, checkin_date, proof_code, evidence_url, evidence_hash, note, verification_status, verification_detail) VALUES ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7, $8, $9) ON CONFLICT (member_id, checkin_date) DO UPDATE SET proof_code = EXCLUDED.proof_code, evidence_url = EXCLUDED.evidence_url, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note, verification_status = EXCLUDED.verification_status, verification_detail = EXCLUDED.verification_detail RETURNING id::text",
+      [id, item.member_id, today, proofCode, evidenceUrl, evidenceHash, note, verificationStatus, verificationDetail],
+    );
     const counts = await sql.query(
       "SELECT COUNT(*)::int AS count FROM daily_checkins WHERE member_id = $1::uuid",
       [item.member_id],
