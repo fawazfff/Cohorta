@@ -35,8 +35,8 @@ export default function DashboardClient() {
   const [max, setMax] = useState("5");
   const [min, setMin] = useState("2");
   const [deadline, setDeadline] = useState("");
-  const [visibility, setVisibility] = useState("link");
-  const [verification, setVerification] = useState("evidence");
+  const [visibility, setVisibility] = useState("invite_only");
+  const [verification, setVerification] = useState("peer_vote");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,7 +72,7 @@ export default function DashboardClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title, description, depositAmount: amount, maxParticipants: max, minParticipants: min,
-          deadline: new Date(deadline + "T23:59:59").toISOString(), visibility, verificationMethod: verification,
+          deadline: new Date(deadline + "T23:59:59").toISOString(), visibility, verificationMethod: verification, template: "custom", durationDays: 7, graceDays: 1, dailyCheckins: true,
         }),
       });
       const result = await response.json();
@@ -80,8 +80,12 @@ export default function DashboardClient() {
       setShowCreate(false);
       setTitle(""); setDescription("");
       setNotice("Your commitment is saved. Share the invite link to bring your group in.");
-      const url = window.location.origin + result.inviteUrl;
-      try { await navigator.clipboard.writeText(url); setNotice("Commitment created. Invite link copied."); } catch {}
+      if (result.inviteUrl) {
+        const url = window.location.origin + result.inviteUrl;
+        try { await navigator.clipboard.writeText(url); setNotice("Commitment created. Invite link copied."); } catch {}
+      } else {
+        setNotice("Commitment created. Open it to create personal invitation links.");
+      }
       const refreshed = await fetch("/api/commitments?scope=mine", { cache: "no-store" }).then(r => r.json());
       setItems(refreshed.commitments ?? []);
     } catch (error) {
@@ -125,6 +129,7 @@ export default function DashboardClient() {
 
         <div className="content-section-head"><div><span className="micro-label">{tab==="activity"?"RECENT EVENTS":"YOUR GROUPS"}</span><h2>{tab==="activity"?"Recent activity":tab==="mine"?"All your commitments":"Your commitments"}</h2></div><Link className="quiet-link" href="/explore">Explore groups <span></span></Link></div>
         {notice&&<p className="workspace-notice" role="status">{notice}</p>}
+        {tab==="overview"&&items.some(item=>new Date(item.deadline).getTime()-Date.now()<48*3600000&&!["completed","refunded","cancelled"].includes(item.status))&&<div className="workspace-notice" role="status"><b>Needs attention:</b> {items.filter(item=>new Date(item.deadline).getTime()-Date.now()<48*3600000&&!["completed","refunded","cancelled"].includes(item.status)).map(item=>item.title+" ("+dateLabel(item.deadline)+")").join(", ")}. Open the group to check in, submit evidence or vote.</div>}
         {loading?<div className="loading-state"><span className="loading-dot"/> Loading your workspace…</div>:tab==="activity"?(
           events.length===0?<div className="empty-state"><h3>No activity yet</h3><p>When you create or join a commitment, its activity will appear here.</p></div>:
           <div className="activity-list">{events.map(item=><div className="activity-row" key={item.id}><span className="activity-dot blue"/><div><b>{item.event_type.replaceAll("."," ")}</b><small>{item.commitment_title} · {dateLabel(item.created_at)}</small></div>{item.tx_hash?<a href={"https://stellar.expert/explorer/testnet/tx/"+item.tx_hash} target="_blank" rel="noreferrer">View transaction </a>:<span className="activity-amount">App event</span>}</div>)}</div>
@@ -140,7 +145,7 @@ export default function DashboardClient() {
       <label>Describe what success looks like<textarea required minLength={8} maxLength={800} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Be specific so the whole group understands the goal."/></label>
       <div className="form-two"><label>Deposit per person<input required type="number" min="0.1" max="1000" step="0.1" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Group limit<select value={max} onChange={e=>{const next=e.target.value;setMax(next);if(Number(min)>Number(next))setMin(next)}}>{[3,4,5,6,8,10,15,20].map(n=><option key={n} value={n}>{n} people</option>)}</select></label></div>
       <div className="form-two"><label>Minimum group size<select value={min} onChange={e=>setMin(e.target.value)}>{[2,3,4,5].filter(n=>n<=Number(max)).map(n=><option key={n} value={n}>{n} people</option>)}</select></label><label>Deadline<input required type="date" min={new Date(Date.now()+86400000).toISOString().slice(0,10)} value={deadline} onChange={e=>setDeadline(e.target.value)}/></label></div>
-      <div className="form-two"><label>Who can join?<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="link">Anyone with the link</option><option value="invite_only">Invite only</option></select></label><label>How is success checked?<select value={verification} onChange={e=>setVerification(e.target.value)}><option value="evidence">Evidence + peer review</option><option value="organizer">Organiser approval</option><option value="peer_vote">Peer vote</option></select></label></div>
+      <div className="form-two"><label>Who can join?<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="invite_only">Invite only (recommended)</option><option value="link">Link only</option><option value="public">Public</option></select></label><label>How is success checked?<select value={verification} onChange={e=>setVerification(e.target.value)}><option value="peer_vote">Daily proof + peer vote</option></select></label></div>
       <div className="modal-estimate"><span>Maximum pool if everyone deposits</span><b>{money(Number(amount||0)*Number(max||0))} USDC</b></div>
       <p className="modal-footnote">This saves the agreement and creates an invite link. It does not move funds. All deposits are disabled until escrow is deployed.</p>
       <div className="modal-actions"><button type="button" className="secondary-wide" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-wide" disabled={saving}>{saving?"Saving…":"Create commitment "}</button></div>

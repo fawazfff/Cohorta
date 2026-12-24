@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
+import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import { hasContractEvent } from "@/lib/stellar-events";
 import { verifyEvidenceObject, deleteEvidenceObject } from "@/lib/evidence-storage";
+import { sha256Hex } from "@/lib/proof-code";
+import { requiredCheckins } from "@/lib/cohorta-rules";
 
 export const runtime = "nodejs";
 
@@ -19,6 +23,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const evidenceUrl = String(body.evidenceUrl ?? "").trim();
     const objectKey = String(body.objectKey ?? "").trim();
     const appeal = body.appeal === true;
+    const completionTxHash = String(body.completionTxHash ?? "").toLowerCase();
+    const claimedEvidenceHash = String(body.evidenceHash ?? "").toLowerCase();
+    let computedEvidenceHash = "";
     if (Boolean(evidenceUrl) === Boolean(objectKey)) return NextResponse.json({ error: "Provide one evidence link or one uploaded file." }, { status: 400 });
     if (objectKey) {
       if (!objectKey.startsWith("commitments/" + id + "/" + user.id + "/") || objectKey.includes("..") || objectKey.startsWith("/")) {
@@ -29,10 +36,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         await deleteEvidenceObject(objectKey).catch(() => undefined);
         return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
       }
-      if (!inspected.validType) {
+      if (!inspected.validType || !inspected.sha256) {
         await deleteEvidenceObject(objectKey).catch(() => undefined);
         return NextResponse.json({ error: "The uploaded file content does not match an accepted JPG, PNG, WebP, MP4 or PDF type." }, { status: 415 });
       }
+      computedEvidenceHash = inspected.sha256;
     }
     const note = String(body.note ?? "").trim();
     if (evidenceUrl) {
@@ -41,17 +49,51 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (url.protocol !== "https:") return NextResponse.json({ error: "Evidence links must use HTTPS." }, { status: 400 });
     }
     if (note.length > 500) return NextResponse.json({ error: "Your note must be 500 characters or fewer." }, { status: 400 });
+    if (evidenceUrl) computedEvidenceHash = sha256Hex(`${id}:${user.id}:${evidenceUrl}:${note}`);
+    if (!/^[0-9a-f]{64}$/.test(claimedEvidenceHash) || claimedEvidenceHash !== computedEvidenceHash) {
+      return NextResponse.json({ error: "The evidence hash does not match the submitted evidence." }, { status: 400 });
+    }
     const sql = getDb();
-    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
+    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours, review_period_secs, daily_checkins, duration_days, grace_days, settlement_tx_hash, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
     if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const deadline = new Date(commitmentRows[0].deadline).getTime();
-    const reviewCloses = deadline + Number(commitmentRows[0].review_period_hours) * 3_600_000;
+    const reviewCloses = deadline + Number(commitmentRows[0].review_period_secs ?? Number(commitmentRows[0].review_period_hours) * 3600) * 1000;
     const now = Date.now();
     const members = await sql.query(
       "SELECT m.id::text, m.completion_status FROM commitment_members m WHERE m.commitment_id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
     );
     if (!members.length) return NextResponse.json({ error: "Evidence submission is available only to deposited members." }, { status: 403 });
+    if (!appeal && commitmentRows[0].daily_checkins) {
+      const checkinRows = await sql.query("SELECT COUNT(*)::int AS count FROM daily_checkins WHERE member_id = $1::uuid", [members[0].id]);
+      const needed = requiredCheckins(Number(commitmentRows[0].duration_days), Number(commitmentRows[0].grace_days));
+      if (Number(checkinRows[0].count) < needed) {
+        return NextResponse.json({ error: `You have ${Number(checkinRows[0].count)} of ${needed} required daily check-ins. Complete the daily proof before final evidence.` }, { status: 409 });
+      }
+    }
+    if (!/^[0-9a-f]{64}$/.test(completionTxHash) || !commitmentRows[0].contract_id) {
+      return NextResponse.json({ error: "A confirmed on-chain completion record is required." }, { status: 400 });
+    }
+    const rpcServer = new rpc.Server(process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org");
+    const completionTransaction = await rpcServer.getTransaction(completionTxHash);
+    if (completionTransaction.status !== "SUCCESS" || completionTransaction.txHash.toLowerCase() !== completionTxHash ||
+      !hasContractEvent(completionTransaction, String(commitmentRows[0].contract_id), "escrow_completion_submitted", [user.wallet_address])) {
+      return NextResponse.json({ error: "The completion record is not confirmed by this escrow contract." }, { status: 409 });
+    }
+    const completionRound = await rpcServer.queryContract(String(commitmentRows[0].contract_id), "completion_round", {
+      participant: new Address(user.wallet_address),
+    }, Networks.TESTNET);
+    if (Number(completionRound.result) !== (appeal ? 2 : 1)) {
+      return NextResponse.json({ error: "The on-chain completion round does not match this submission." }, { status: 409 });
+    }
+    const onChainHash = await rpcServer.queryContract(String(commitmentRows[0].contract_id), "evidence_hash", {
+      participant: new Address(user.wallet_address),
+    }, Networks.TESTNET);
+    const hashBytes = onChainHash.result as Uint8Array | number[] | null;
+    const hashHex = hashBytes ? Array.from(hashBytes as Iterable<number>).map(byte => Number(byte).toString(16).padStart(2, "0")).join("") : "";
+    if (hashHex !== computedEvidenceHash) {
+      return NextResponse.json({ error: "The on-chain evidence hash does not match this submission." }, { status: 409 });
+    }
     if (appeal) {
       if (members[0].completion_status !== "rejected" || now < deadline || now > reviewCloses || commitmentRows[0].settlement_tx_hash || !["open", "locked", "review"].includes(commitmentRows[0].status)) {
         return NextResponse.json({ error: "An appeal is available only after a rejection and before the review window closes." }, { status: 409 });
@@ -73,8 +115,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const previousRows = await sql.query("SELECT object_key FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
     const previousObjectKey = previousRows[0]?.object_key;
     const saved = await sql.query(
-      "INSERT INTO evidence_submissions (commitment_id, member_id, evidence_url, object_key, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5) ON CONFLICT (member_id) DO UPDATE SET evidence_url = EXCLUDED.evidence_url, object_key = EXCLUDED.object_key, note = EXCLUDED.note, submitted_at = now(), review_status = 'pending' RETURNING id::text",
-      [id, members[0].id, objectKey ? "/api/evidence/" : evidenceUrl, objectKey || null, note],
+      "INSERT INTO evidence_submissions (commitment_id, member_id, evidence_url, object_key, evidence_hash, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6) ON CONFLICT (member_id) DO UPDATE SET evidence_url = EXCLUDED.evidence_url, object_key = EXCLUDED.object_key, evidence_hash = EXCLUDED.evidence_hash, note = EXCLUDED.note, submitted_at = now(), review_status = 'pending' RETURNING id::text",
+      [id, members[0].id, objectKey ? "/api/evidence/" : evidenceUrl, objectKey || null, computedEvidenceHash, note],
     );
     if (objectKey) await sql.query("UPDATE evidence_submissions SET evidence_url = $1 WHERE id = $2::uuid", ["/api/evidence/" + saved[0].id, saved[0].id]);
     if (typeof previousObjectKey === "string" && previousObjectKey && previousObjectKey !== objectKey) {
@@ -83,7 +125,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     await sql.query("UPDATE commitment_members SET completion_status = 'submitted' WHERE id = $1::uuid", [members[0].id]);
     await sql.query(
       "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb)",
-      [id, user.id, appeal ? "evidence.appealed" : "evidence.submitted", JSON.stringify({ submissionId: saved[0].id })],
+      [id, user.id, appeal ? "evidence.appealed" : "evidence.submitted", JSON.stringify({ submissionId: saved[0].id, evidenceHash: computedEvidenceHash })],
     );
     return NextResponse.json({ ok: true, submissionId: saved[0].id, appealed: appeal });
   } catch (error) {

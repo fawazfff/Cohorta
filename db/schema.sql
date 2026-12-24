@@ -19,9 +19,15 @@ CREATE TABLE IF NOT EXISTS commitments (
   network TEXT NOT NULL DEFAULT 'stellar-testnet',
   max_participants INTEGER NOT NULL CHECK (max_participants >= 2),
   min_participants INTEGER NOT NULL DEFAULT 2 CHECK (min_participants >= 2),
-  visibility TEXT NOT NULL DEFAULT 'link' CHECK (visibility IN ('link','invite_only')),
+  visibility TEXT NOT NULL DEFAULT 'invite_only' CHECK (visibility IN ('public','link','invite_only')),
   verification_method TEXT NOT NULL CHECK (verification_method IN ('organizer','peer_vote','evidence')),
   review_period_hours INTEGER NOT NULL DEFAULT 24 CHECK (review_period_hours BETWEEN 1 AND 168),
+  review_period_secs INTEGER NOT NULL DEFAULT 86400 CHECK (review_period_secs BETWEEN 60 AND 604800),
+  template TEXT NOT NULL DEFAULT 'custom' CHECK (template IN ('custom','build_in_public','study_logbook','fitness','demo')),
+  duration_days INTEGER NOT NULL DEFAULT 7 CHECK (duration_days BETWEEN 1 AND 90),
+  grace_days INTEGER NOT NULL DEFAULT 1 CHECK (grace_days BETWEEN 0 AND 14),
+  daily_checkins BOOLEAN NOT NULL DEFAULT true,
+  is_demo BOOLEAN NOT NULL DEFAULT false,
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','locked','review','completed','cancelled','refunded')),
   invite_code TEXT NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(12),'hex'),
   contract_id TEXT,
@@ -49,6 +55,7 @@ CREATE TABLE IF NOT EXISTS evidence_submissions (
   commitment_id UUID NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
   member_id UUID NOT NULL REFERENCES commitment_members(id) ON DELETE CASCADE,
   evidence_url TEXT NOT NULL,
+  evidence_hash TEXT,
   note TEXT,
   review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending','approved','rejected','appealed')),
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -137,3 +144,44 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS api_rate_limits_updated_at_idx ON api_rate_limits(updated_at);
+
+-- Store the Soroban transaction receipt for each peer vote.
+ALTER TABLE verification_reviews ADD COLUMN IF NOT EXISTS tx_hash TEXT UNIQUE;
+
+
+-- Cohorta v2 migrations. Safe to run repeatedly on an existing Neon database
+-- before deploying the v2 app code.
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS review_period_secs INTEGER NOT NULL DEFAULT 86400;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS template TEXT NOT NULL DEFAULT 'custom';
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS duration_days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS grace_days INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS daily_checkins BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE evidence_submissions ADD COLUMN IF NOT EXISTS evidence_hash TEXT;
+DO $$
+BEGIN
+  ALTER TABLE commitments DROP CONSTRAINT IF EXISTS commitments_visibility_check;
+  ALTER TABLE commitments ADD CONSTRAINT commitments_visibility_check
+    CHECK (visibility IN ('public','link','invite_only'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS daily_checkins (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  commitment_id UUID NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
+  member_id UUID NOT NULL REFERENCES commitment_members(id) ON DELETE CASCADE,
+  checkin_date DATE NOT NULL,
+  proof_code TEXT NOT NULL,
+  evidence_url TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (member_id, checkin_date)
+);
+CREATE INDEX IF NOT EXISTS daily_checkins_commitment_date_idx
+  ON daily_checkins(commitment_id, checkin_date DESC);
+-- The same proof cannot be recycled across days or groups.
+CREATE UNIQUE INDEX IF NOT EXISTS daily_checkins_evidence_hash_idx
+  ON daily_checkins(evidence_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS evidence_submissions_evidence_hash_idx
+  ON evidence_submissions(evidence_hash) WHERE evidence_hash IS NOT NULL;

@@ -2,13 +2,13 @@
 
 **Commit together. Show up. Earn together.**
 
-Cohorta helps small groups make a shared commitment with clear goals, deadlines, deposit rules and verification. The app is being built for Stellar Testnet using USDC test tokens and Soroban escrow.
+Cohorta helps small trusted groups make a shared commitment with daily proof, clear goals, deadlines, deposit rules and peer verification. The app is being built for Stellar Testnet using USDC test tokens and Soroban escrow. Start with a template such as build-in-public, study/SIWES logbook, fitness, or a 10-minute judge demo.
 
 ## Deployment status
 
-The latest source is on GitHub, but the current Vercel production deployment is behind the main branch. The newest source has not been deployed yet. Wait for the Vercel deployment quota to reset, then deploy and complete the Testnet smoke test before treating it as the current release.
+The app is intended for Stellar Testnet and uses test USDC. The peer-voting and contract-settlement changes are being validated in a pull request. They are not a released production feature until the checks pass, the branch is merged and the Testnet deployment is verified.
 
-Planned production URL: https://cohorta-brown.vercel.app
+Current app URL: https://cohorta-brown.vercel.app
 
 ## Current implementation
 
@@ -16,16 +16,20 @@ Planned production URL: https://cohorta-brown.vercel.app
 - Server-side wallet ownership verification using a short-lived, one-time signed Testnet challenge.
 - HttpOnly session cookies with hashed session tokens stored in Neon.
 - Neon-backed commitment creation, open-group discovery, invitation links, joining and activity history.
-- Commitment detail pages with participant lists and agreed terms.
+- Commitment rooms that show the shared goal, daily plan, completion requirements, deadline, deposit, voting rules, outcome example and payout rules before members deposit.
+- Daily check-ins with a per-member proof code, grace days and required-check-in count before final evidence.
+- Private-by-default visibility: invite-only, link-only (not listed, code never returned publicly), or explicitly public.
 - Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.
-- Wallet-signed Testnet USDC deposits, transaction receipts, private evidence file uploads or HTTPS links, one-time evidence appeals during the review window, peer/organiser review, organiser cancellation and permissionless emergency refunds after an inactivity grace period.
-- Database confirmation checks for deployed contract code, commitment configuration, deposit state and final winner list.
+- Wallet-signed Testnet USDC deposits, private evidence uploads or HTTPS links, SHA-256 evidence hashes bound into the on-chain completion record, one-time peer votes and one appeal after every eligible peer has voted to reject.
+- Contract-derived winner selection and equal sharing of forfeited deposits. Any deposited member can trigger settlement after the review window; the organiser cannot choose the winners.
+- Database confirmation checks for deployed contract code, commitment configuration, deposit state and the final on-chain settlement result.
 - Testnet network configuration and Testnet USDC contract reference.
 
 ## Current limits
 
 - The app is Testnet-only. Each commitment must have its own escrow contract deployed and verified before members can deposit.
-- The contract has not been externally audited. Human completion is verified off-chain; the contract enforces the resulting payout list.
+- The contract has not been externally audited. People still judge human completion, but their votes are recorded on-chain and the contract calculates the payout recipients.
+- A submitted completion with zero votes refunds only that member. Refusing to review cannot force a whole-group refund, and the group cannot steal an unreviewed stake. A member who never submits is unsuccessful; their stake can be shared by approved members. If nobody passes, the group is refunded.
 
 **Do not send real funds or send test USDC to a personal wallet address.** This is a Testnet project. Testnet assets have no real-world value.
 
@@ -51,7 +55,7 @@ Never commit .env.local, database credentials or wallet secret keys.
 
 The Neon production branch has the Cohorta schema provisioned. The schema source is in db/schema.sql. The application uses DATABASE_URL; use a direct connection only for schema migrations.
 
-Check /api/health to confirm the app can query Postgres.
+Before deploying v2 code to an existing database, run db/schema.sql once. It is idempotent and adds the daily-check-in, template, visibility and review-period columns. Then check /api/health to confirm the app can query Postgres.
 
 ## Checks
 
@@ -60,6 +64,8 @@ Web app:
 ```bash
 npm ci
 npm run lint
+npm run typecheck
+npm test
 npm run build
 ```
 
@@ -89,10 +95,13 @@ XLM is used for Testnet account funding and network fees. USDC is the commitment
 - Every participant deposits the same configured amount.
 - The organiser participates like everyone else if they want to be eligible for rewards.
 - Only deposited participants can be included in the successful list.
-- Successful participants receive their deposit back and split forfeited deposits.
-- Integer remainder is assigned to the first successful participant.
-- If the group does not reach its minimum size, or nobody succeeds, deposits are refunded.
-- Settlement cannot happen before the deadline plus the review period.
-- The contract rejects duplicate winners and unknown participants.
+- A participant must submit a completion record before the deadline.
+- Only other deposited participants can vote. Self-voting and duplicate votes are rejected.
+- Every other deposited member can vote until review closes. Approvals must outnumber rejections among votes cast; voting does not close early at a bare quorum.
+- A rejected submission can be appealed once during the review window.
+- A submitted completion with zero votes is unresolved and refunds only that member; other approved members still settle normally.
+- Members who do not submit completion are unsuccessful. Approved members receive their own deposits back and split unsuccessful members' deposits equally.
+- If the group is below its minimum size or has no approved members, all deposits are refunded.
+- Any party can trigger settlement after the review period. The contract determines the winners and payouts from its vote records; no caller can supply a winner list.
 
-The contract enforces the payout math. It cannot independently judge whether a human completed a task. The group’s agreed verifier supplies the final successful-participant list.
+Integer remainder from USDC's indivisible smallest units goes to the first approved member. The contract enforces voting and payout rules, while people still make the underlying judgment about whether work was completed.

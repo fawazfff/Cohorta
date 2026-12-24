@@ -27,13 +27,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!ALLOWED_TYPES.has(contentType)) return NextResponse.json({ error: "Upload a JPG, PNG, WebP, MP4 or PDF file." }, { status: 415 });
     if (!Number.isSafeInteger(size) || size < 1 || size > MAX_BYTES) return NextResponse.json({ error: "Evidence files must be between 1 byte and 20 MB." }, { status: 413 });
     const rows = await getDb().query(
-      "SELECT c.status, c.deadline, c.review_period_hours, c.settlement_tx_hash, m.completion_status FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
+      "SELECT c.status, c.deadline, c.review_period_hours, c.review_period_secs, c.settlement_tx_hash, m.completion_status FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid AND m.deposit_status = 'confirmed' LIMIT 1",
       [id, user.id],
     );
     if (!rows.length) return NextResponse.json({ error: "Only deposited members can upload evidence." }, { status: 403 });
     const deadline = new Date(rows[0].deadline).getTime();
     const now = Date.now();
-    const reviewCloses = deadline + Number(rows[0].review_period_hours) * 3_600_000;
+    const reviewCloses = deadline + Number(rows[0].review_period_secs ?? Number(rows[0].review_period_hours) * 3600) * 1000;
     const allowed = appeal
       ? rows[0].completion_status === "rejected" && now >= deadline && now <= reviewCloses && !rows[0].settlement_tx_hash && ["open", "locked", "review"].includes(rows[0].status)
       : ["open", "locked"].includes(rows[0].status) && now <= deadline;

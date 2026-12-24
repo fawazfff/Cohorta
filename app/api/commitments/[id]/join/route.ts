@@ -40,8 +40,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       );
       if (!redeemed.length) return NextResponse.json({ error: "This invitation is invalid, expired, already used, belongs to another wallet, or the group is full." }, { status: 403 });
       return NextResponse.json({ ok: true, depositStatus: "pending", message: "You joined the group. Your place is pending a Testnet deposit." }, { status: 201 });
-    } else if (inviteCode && inviteCode !== commitment.invite_code) {
-      return NextResponse.json({ error: "This invitation does not match the group." }, { status: 403 });
+    } else if (commitment.visibility === "link" && inviteCode !== commitment.invite_code) {
+      return NextResponse.json({ error: "This link-only group needs its invitation link." }, { status: 403 });
     }
 
     const joined = await sql.query(

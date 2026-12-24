@@ -5,3 +5,6 @@ out
 !.env.example
 .vercel
 .DS_Store
+
+contracts/target/
+*.tsbuildinfo

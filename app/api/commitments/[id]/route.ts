@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import { dailyProofCode } from "@/lib/proof-code";
 
 export const runtime = "nodejs";
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
@@ -13,11 +14,20 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const user = await getSessionUser(request);
     await getDb().query("UPDATE commitments SET status = 'review', updated_at = now() WHERE status IN ('open', 'locked') AND deadline <= now() AND settlement_tx_hash IS NULL");
     const rows = await getDb().query(
-      "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.status, CASE WHEN c.visibility = 'link' THEN c.invite_code ELSE NULL END AS invite_code, c.creator_id::text, c.contract_id, c.contract_deploy_tx_hash, c.settlement_tx_hash, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
+      "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.token_contract, c.network, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.review_period_hours, c.review_period_secs, c.template, c.duration_days, c.grace_days, c.daily_checkins, c.is_demo, c.status, CASE WHEN c.creator_id = $2::uuid AND c.visibility = 'link' THEN c.invite_code ELSE NULL END AS invite_code, c.creator_id::text, c.contract_id, c.contract_deploy_tx_hash, c.settlement_tx_hash, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $2::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid GROUP BY c.id LIMIT 1",
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     if (!rows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const inviteCode = request.nextUrl.searchParams.get("code");
+    if (!rows[0].joined && rows[0].visibility === "link" && inviteCode !== rows[0].invite_code) {
+      // Link-only groups are not listed publicly and the code is never
+      // returned to non-creators, so knowing the commitment id is not enough.
+      const shared = inviteCode ? await getDb().query(
+        "SELECT id FROM commitments WHERE id = $1::uuid AND invite_code = $2 AND visibility = 'link' LIMIT 1",
+        [id, inviteCode],
+      ) : [];
+      if (!shared.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    }
     if (rows[0].visibility === "invite_only" && !rows[0].joined) {
       const validInvite = inviteCode ? await getDb().query(
         "SELECT id FROM commitment_invites WHERE commitment_id = $1::uuid AND invite_code = $2 AND used_count < max_uses AND (expires_at IS NULL OR expires_at > now()) LIMIT 1",
@@ -30,7 +40,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       [id, user?.id ?? "00000000-0000-0000-0000-000000000000"],
     );
     const evidence = user ? await getDb().query(
-      "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid) ORDER BY e.submitted_at DESC",
+      "SELECT e.id::text, e.member_id::text, e.evidence_url, e.note, e.review_status, e.submitted_at, m.user_id::text AS submitter_id, u.display_name, u.wallet_address AS submitter_wallet_address, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'approve') AS approvals, (SELECT COUNT(*)::int FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.decision = 'reject') AS rejections, EXISTS (SELECT 1 FROM verification_reviews vr WHERE vr.submission_id = e.id AND vr.reviewer_id = $2::uuid) AS reviewed_by_me FROM evidence_submissions e JOIN commitment_members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members reviewer WHERE reviewer.commitment_id = $1::uuid AND reviewer.user_id = $2::uuid) ORDER BY e.submitted_at DESC",
       [id, user.id],
     ) : [];
     let registrationStatus = false;
@@ -53,7 +63,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       "SELECT payout_type, amount::text, status FROM payout_records WHERE commitment_id = $1::uuid AND user_id = $2::uuid ORDER BY created_at ASC",
       [id, user.id],
     ) : [];
-    return NextResponse.json({ commitment: rows[0], members, evidence, payouts, registrationStatus, registeredCount, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
+    const checkins = user && rows[0].joined ? await getDb().query(
+      "SELECT dc.id::text, dc.member_id::text, dc.checkin_date::text, dc.proof_code, dc.evidence_url, dc.note, dc.created_at, u.display_name FROM daily_checkins dc JOIN commitment_members m ON m.id = dc.member_id JOIN users u ON u.id = m.user_id WHERE dc.commitment_id = $1::uuid ORDER BY dc.checkin_date DESC, dc.created_at DESC LIMIT 200",
+      [id],
+    ) : [];
+    const myMember = user ? members.find((member: Record<string, unknown>) => member.user_id === user.id) : null;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
+    const todayProofCode = myMember ? dailyProofCode(id, myMember.id, today) : null;
+    return NextResponse.json({ commitment: rows[0], members, evidence, checkins, todayProofCode, payouts, registrationStatus, registeredCount, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
   } catch (error) {
     console.error("commitment detail failed", error);
     return NextResponse.json({ error: "Could not load this commitment." }, { status: 503 });

@@ -8,6 +8,7 @@ import {
   PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createHash } from "node:crypto";
 
 const BUCKET = process.env.COHORTA_EVIDENCE_BUCKET || "cohorta-evidence";
 const EVIDENCE_ORIGINS = [
@@ -132,7 +133,13 @@ export async function verifyEvidenceObject(key: string) {
   }));
   const bytes = await sample.Body?.transformToByteArray();
   const validType = Boolean(bytes && matchesEvidenceSignature(bytes, contentType));
-  return { size, validType, contentType };
+  let sha256: string | null = null;
+  if (validType) {
+    const full = await storage.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    const body = await full.Body?.transformToByteArray();
+    if (body) sha256 = createHash("sha256").update(body).digest("hex");
+  }
+  return { size, validType, contentType, sha256 };
 }
 
 export async function deleteEvidenceObject(key: string) {

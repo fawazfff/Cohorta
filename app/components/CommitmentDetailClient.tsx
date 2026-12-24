@@ -8,7 +8,8 @@ import InviteManager from "./InviteManager";
 type Detail = {
   id: string; title: string; description: string; deadline: string; deposit_amount: string;
   max_participants: number; min_participants: number; visibility: string; verification_method: string;
-  review_period_hours: number; status: string; invite_code: string | null; member_count: number; funded_count: number;
+  review_period_hours: number; review_period_secs?: number; template?: string; duration_days?: number; grace_days?: number;
+  daily_checkins?: boolean; is_demo?: boolean; status: string; invite_code: string | null; member_count: number; funded_count: number;
   joined: boolean; creator_id: string; contract_id: string | null; contract_deploy_tx_hash: string | null;
   settlement_tx_hash: string | null; token_contract: string;
 };
@@ -17,10 +18,11 @@ type Member = {
   deposit_tx_hash: string | null; completion_status: string; appeal_used: boolean;
 };
 type Evidence = {
-  id: string; submitter_id: string; display_name: string; evidence_url: string; note: string | null;
+  id: string; submitter_id: string; submitter_wallet_address: string; display_name: string; evidence_url: string; note: string | null;
   review_status: string; approvals: number; rejections: number; reviewed_by_me: boolean; submitted_at: string;
 };
 type CurrentUser = { id: string; address: string };
+type Checkin = { id: string; member_id: string; checkin_date: string; proof_code: string; evidence_url: string; note: string | null; display_name: string };
 type Payout = { payout_type: string; amount: string; status: string };
 
 export default function CommitmentDetailClient({ id, inviteCode }: { id: string; inviteCode?: string }) {
@@ -28,6 +30,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [item, setItem] = useState<Detail | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [checkins, setCheckins] = useState<Checkin[]>([]);
+  const [todayProofCode, setTodayProofCode] = useState<string | null>(null);
+  const [checkinUrl, setCheckinUrl] = useState("");
+  const [checkinNote, setCheckinNote] = useState("");
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [registered, setRegistered] = useState(false);
   const [registeredCount, setRegisteredCount] = useState(0);
@@ -95,6 +101,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     setItem(data.commitment);
     setMembers(data.members ?? []);
     setEvidence(data.evidence ?? []);
+    setCheckins(data.checkins ?? []);
+    setTodayProofCode(data.todayProofCode ?? null);
     setPayouts(data.payouts ?? []);
     setRegistered(data.registrationStatus === true);
     setRegisteredCount(Number(data.registeredCount ?? 0));
@@ -112,6 +120,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         setItem(data.commitment);
         setMembers(data.members ?? []);
         setEvidence(data.evidence ?? []);
+        setCheckins(data.checkins ?? []);
+        setTodayProofCode(data.todayProofCode ?? null);
         setPayouts(data.payouts ?? []);
         setRegistered(data.registrationStatus === true);
         setRegisteredCount(Number(data.registeredCount ?? 0));
@@ -128,11 +138,15 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   );
   const isCreator = Boolean(currentUser && item && currentUser.id === item.creator_id);
   const deadlineTime = item ? new Date(item.deadline).getTime() : 0;
-  const reviewEndsAt = item ? deadlineTime + item.review_period_hours * 3_600_000 : 0;
+  const reviewEndsAt = item ? deadlineTime + Number(item.review_period_secs ?? item.review_period_hours * 3600) * 1000 : 0;
   const reviewOpen = Date.now() >= deadlineTime && Date.now() <= reviewEndsAt;
   const settlementOpen = Date.now() >= reviewEndsAt;
   const settled = Boolean(item?.settlement_tx_hash || item?.status === "completed" || item?.status === "refunded" || item?.status === "cancelled");
-  const canReview = Boolean(myMember && (myMember!.deposit_status === "confirmed" || (item?.verification_method === "organizer" && myMember!.role === "organizer")));
+  const canReview = Boolean(myMember?.deposit_status === "confirmed");
+  const eligibleReviewers = item ? Math.max(0, item.funded_count - 1) : 0;
+  const myCheckinCount = myMember ? checkins.filter(checkin => checkin.member_id === myMember.id).length : 0;
+  const requiredCheckinCount = item ? Math.max(1, Number(item.duration_days ?? 7) - Number(item.grace_days ?? 1)) : 0;
+  const dailySliceAmount = item ? Number(item.deposit_amount) / Math.max(1, Number(item.duration_days ?? 7)) : 0;
   const myPayoutTotal = payouts.reduce((sum, payout) => sum + Number(payout.amount), 0);
 
   async function join() {
@@ -185,6 +199,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         deadline: item.deadline,
         minParticipants: item.min_participants,
         maxParticipants: item.max_participants,
+        reviewPeriodSecs: item.review_period_secs ?? item.review_period_hours * 3600,
       });
       setPendingContract(deployed);
       persistPending("contract", deployed);
@@ -243,7 +258,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     try {
       const isAppeal = myMember?.completion_status === "rejected";
       if (!evidenceFile && !evidenceUrl.trim()) throw new Error("Add a file or an HTTPS evidence link.");
-      let payload: { evidenceUrl?: string; objectKey?: string; note: string; appeal?: boolean } = { evidenceUrl: evidenceUrl.trim(), note: evidenceNote, appeal: isAppeal };
+      let payload: { evidenceUrl?: string; objectKey?: string; note: string; appeal?: boolean; completionTxHash?: string; evidenceHash?: string } = { evidenceUrl: evidenceUrl.trim(), note: evidenceNote, appeal: isAppeal };
+      let evidenceHash = "";
       if (evidenceFile) {
         if (evidenceFile.size > 20 * 1024 * 1024) throw new Error("Evidence files must be 20 MB or smaller.");
         const contentType = evidenceFile.type || "application/octet-stream";
@@ -256,7 +272,20 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         const sent = await fetch(upload.uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: evidenceFile });
         if (!sent.ok) throw new Error("The file upload failed. Please try again.");
         payload = { objectKey: upload.objectKey, note: evidenceNote, appeal: isAppeal };
+        const digest = await crypto.subtle.digest("SHA-256", await evidenceFile.arrayBuffer());
+        evidenceHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      } else {
+        if (!currentUser) throw new Error("Connect your wallet first.");
+        const encoded = new TextEncoder().encode(id + ":" + currentUser.id + ":" + evidenceUrl.trim() + ":" + evidenceNote);
+        const digest = await crypto.subtle.digest("SHA-256", encoded);
+        evidenceHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       }
+      payload.evidenceHash = evidenceHash;
+      if (!address || !item?.contract_id) throw new Error("The escrow must be deployed before you can register completion.");
+      const { submitCompletion } = await import("@/lib/stellar-actions");
+      const signer = await getWalletSigner(address);
+      const completionTxHash = await submitCompletion(item.contract_id, signer, isAppeal ? 2 : 1, evidenceHash);
+      payload.completionTxHash = completionTxHash;
       const response = await fetch("/api/commitments/" + id + "/evidence", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -270,16 +299,56 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     finally { setBusy(""); }
   }
 
-  async function review(submissionId: string, decision: "approve" | "reject") {
-    setBusy("review-" + submissionId); setError(""); setMessage("");
+  async function submitCheckin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("checkin"); setError(""); setMessage("");
     try {
-      const response = await fetch("/api/commitments/" + id + "/review", {
+      const response = await fetch("/api/commitments/" + id + "/checkins", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ submissionId, decision }),
+        body: JSON.stringify({ evidenceUrl: checkinUrl.trim(), note: checkinNote }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not record your review.");
-      setMessage(data.finalized ? "Review recorded. Submission marked " + data.result + "." : "Review recorded.");
+      if (!response.ok) throw new Error(data.error || "Could not save today's check-in.");
+      setCheckinUrl(""); setCheckinNote("");
+      setMessage("Daily check-in saved. You have " + data.checkinCount + " of " + data.requiredCheckins + " required check-ins.");
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save check-in."); }
+    finally { setBusy(""); }
+  }
+
+  function downloadReminder() {
+    if (!item) return;
+    const stamp = (value: number) => new Date(value).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+    const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:cohorta-" + item.id + "@cohorta", "DTSTAMP:" + stamp(Date.now()), "DTSTART:" + stamp(deadlineTime), "DTEND:" + stamp(deadlineTime + 3600000), "SUMMARY:Cohorta deadline: " + item.title, "DESCRIPTION:Submit final evidence before the deadline, then review your group during the review window.", "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", "DESCRIPTION:Cohorta deadline in 2 hours", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+    const link = document.createElement("a"); link.href = url; link.download = "cohorta-reminder.ics"; link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function review(submissionId: string, decision: "approve" | "reject") {
+    if (!address || !item?.contract_id) return;
+    setBusy("review-" + submissionId); setError(""); setMessage("");
+    try {
+      const entry = evidence.find(value => value.id === submissionId);
+      if (!entry?.submitter_wallet_address) throw new Error("Could not identify the member being reviewed.");
+      const { voteOnCompletion } = await import("@/lib/stellar-actions");
+      const signer = await getWalletSigner(address);
+      const pendingVoteKey = "cohorta:vote:" + id + ":" + submissionId + ":" + address + ":" + decision;
+      let txHash = window.localStorage.getItem(pendingVoteKey) || "";
+      if (!txHash) {
+        txHash = await voteOnCompletion(item.contract_id, signer, entry.submitter_wallet_address, decision === "approve");
+        window.localStorage.setItem(pendingVoteKey, txHash);
+      }
+      const response = await fetch("/api/commitments/" + id + "/review", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submissionId, decision, txHash }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Your vote was sent on-chain but could not be synced. Retry the same vote.");
+      window.localStorage.removeItem(pendingVoteKey);
+      setMessage(data.finalized
+        ? "Your vote is recorded on Stellar. The submission is " + data.result + "."
+        : "Your vote is recorded on Stellar. " + data.totalReviews + " of " + data.eligibleReviewers + " eligible peer votes have been cast.");
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not record review."); }
     finally { setBusy(""); }
@@ -334,9 +403,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const prepared = await prepareResponse.json();
       if (!prepareResponse.ok) throw new Error(prepared.error || "Could not prepare settlement.");
       if (prepared.willRefund) {
-        const reason = prepared.refundReason === "unresolved_reviews"
-          ? "Some evidence reviews are unresolved. Settling now will refund all deposited USDC."
-          : prepared.refundReason === "minimum_not_met"
+        const reason = prepared.refundReason === "minimum_not_met"
             ? "The minimum group size was not reached. Settling will refund all deposits."
             : "No member has been approved. Settling will refund all deposits.";
         if (!window.confirm(reason + " Continue?")) {
@@ -346,7 +413,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       const { settleEscrow } = await import("@/lib/stellar-actions");
       const signer = await getWalletSigner(address);
-      const txHash = await settleEscrow(item.contract_id, signer, prepared.winners);
+      const txHash = await settleEscrow(item.contract_id, signer);
       setPendingSettlementHash(txHash);
       persistPending("settlement", txHash);
       await confirmSettlement(txHash);
@@ -412,6 +479,16 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     <div className="detail-page">
       <Link className="back-link" href="/explore"> Back to explore</Link>
       <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>
+      <section className="commitment-agreement">
+        <div className="agreement-heading"><span className="micro-label">THE COMMITMENT AGREEMENT</span><h2>What everyone is signing up to</h2></div>
+        <div className="agreement-points">
+          <div><b>1. Do the work</b><span>Complete the agreed goal above by the deadline.</span></div>
+          <div><b>2. Submit evidence</b><span>Every deposited member records their completion in this room.</span></div>
+          <div><b>3. Vote as a group</b><span>Every other deposited member can vote until review closes. The majority of votes cast decides.</span></div>
+          <div><b>4. Share the outcome</b><span>Approved members get their deposits back and split failed members&apos; deposits equally through the escrow contract.</span></div>
+        </div>
+        <div className="agreement-footnote">If nobody votes on a submitted result, only that member is refunded — refusing to review cannot force a whole-group refund. Members who never submit evidence are unsuccessful. After review, any deposited member can trigger distribution.</div>
+      </section>
       <div className="detail-grid">
         <section className="detail-main-card">
           <div className="detail-card-head"><div><span className="micro-label">POTENTIAL POOL</span><h2>{(Number(item.deposit_amount)*item.max_participants).toFixed(2)} <small>USDC</small></h2></div></div>
@@ -421,7 +498,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <div className="detail-info-row"><span>Deposit per person</span><b>{Number(item.deposit_amount).toFixed(2)} USDC</b></div>
           <div className="detail-info-row"><span>Minimum group size</span><b>{item.min_participants} people</b></div>
           <div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString()}</b></div>
-          <div className="detail-info-row"><span>Review period</span><b>{item.review_period_hours} hours</b></div>
+          <div className="detail-info-row"><span>Review period</span><b>{item.review_period_secs && item.review_period_secs < 3600 ? Math.round(item.review_period_secs / 60) + " minutes" : Math.round(Number(item.review_period_secs ?? item.review_period_hours * 3600) / 3600) + " hours"}</b></div>
+          <div className="detail-info-row"><span>Daily plan</span><b>{item.daily_checkins ? Number(item.duration_days ?? 7) + " days · " + Number(item.grace_days ?? 1) + " grace · " + dailySliceAmount.toFixed(2) + " USDC/day at risk" : "Final evidence only"}</b></div>
+          <div className="detail-info-row"><span>Visibility</span><b>{item.visibility === "public" ? "Public" : item.visibility === "link" ? "Link only" : "Invite only"}</b></div>
+          <div className="detail-info-row"><span>Outcome example</span><b>If {Math.max(1, item.max_participants - 1)} of {item.max_participants} succeed, each gets {(Number(item.deposit_amount) + Number(item.deposit_amount) / Math.max(1, item.max_participants - 1)).toFixed(2)} USDC</b></div>
           <div className="detail-info-row"><span>Verification</span><b>{item.verification_method === "organizer" ? "Organiser approval" : "Evidence + peer review"}</b></div>
           <div className="detail-info-row"><span>Network</span><b>Stellar Testnet</b></div>
           {item.contract_id ? <div className="contract-status"><span className="micro-label">ESCROW CONTRACT VERIFIED</span><a href={"https://stellar.expert/explorer/testnet/contract/" + item.contract_id} target="_blank" rel="noreferrer">{item.contract_id.slice(0,8)}…{item.contract_id.slice(-6)} </a>{item.contract_deploy_tx_hash&&<small><a href={"https://stellar.expert/explorer/testnet/tx/"+item.contract_deploy_tx_hash} target="_blank" rel="noreferrer">Deployment transaction </a></small>}</div> : <div className="truth-strip"><strong>Escrow not deployed.</strong><span>Deposits remain disabled until the organiser deploys the verified Cohorta contract.</span></div>}
@@ -437,19 +517,21 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {myMember!.deposit_status==="pending"&&item.contract_id&&!registered&&registeredCount>=item.min_participants&&!isCreator&&!settled&&<p className="muted-note">Waiting for the organiser to register your wallet on the escrow contract.</p>}
           {myMember!.deposit_status==="pending"&&item.contract_id&&!registered&&registeredCount>=item.min_participants&&isCreator&&!settled&&<p className="muted-note">Register joined wallets before members can deposit.</p>}
           {myMember!.deposit_status==="confirmed"&&!settled&&Date.now()<=deadlineTime&&<form className="evidence-form" onSubmit={submitEvidence}><label>Upload evidence file<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf" onChange={e=>setEvidenceFile(e.target.files?.[0]??null)}/></label><p className="muted-note">JPG, PNG, WebP, MP4 or PDF, up to 20 MB.</p><label>Or paste an evidence link<input type="url" value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Short note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="What does this show?"/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Uploading and submitting…":"Submit evidence "}</button></form>}
+          {myMember!.deposit_status==="confirmed"&&item.daily_checkins&&!settled&&Date.now()<=deadlineTime&&<form className="evidence-form" onSubmit={submitCheckin}><h3>Today&apos;s check-in</h3><p className="muted-note">You have {myCheckinCount} of {requiredCheckinCount} required check-ins. Include today&apos;s proof code <b>{todayProofCode}</b> in your photo/video and note.</p><label>Proof link<input type="url" required value={checkinUrl} onChange={e=>setCheckinUrl(e.target.value)} placeholder="https://…"/></label><label>Note with proof code<textarea required value={checkinNote} onChange={e=>setCheckinNote(e.target.value)} maxLength={500} placeholder={"What did you do today? Code: " + (todayProofCode ?? "")}/></label><button className="primary-wide" disabled={busy==="checkin"}>{busy==="checkin"?"Saving check-in…":"Save today's check-in"}</button></form>}
           {myMember!.deposit_status==="confirmed"&&myMember!.completion_status==="rejected"&&!myMember!.appeal_used&&reviewOpen&&!settled&&<form className="evidence-form" onSubmit={submitEvidence}><p className="muted-note">You can appeal this rejection once before the review window closes. Add new evidence or an updated explanation.</p><label>Upload appeal file<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf" onChange={e=>setEvidenceFile(e.target.files?.[0]??null)}/></label><p className="muted-note">JPG, PNG, WebP, MP4 or PDF, up to 20 MB.</p><label>Or paste an evidence link<input type="url" value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} placeholder="https://…"/></label><label>Appeal note<textarea value={evidenceNote} onChange={e=>setEvidenceNote(e.target.value)} maxLength={500} placeholder="Explain what should be reconsidered."/></label><button className="primary-wide" disabled={busy==="evidence"}>{busy==="evidence"?"Uploading appeal…":"Submit appeal"}</button></form>}
           {myMember!.completion_status==="submitted"&&<p className="muted-note">Evidence submitted. It will be reviewed after the deadline.</p>}
           {myMember!.completion_status==="approved"&&<p className="success-note">Your completion was approved.</p>}
           {myMember!.completion_status==="rejected"&&<p className="muted-note">{myMember!.appeal_used?"Your appeal was reviewed and rejected. No further appeals are available.":"Your completion was not approved. You may appeal once during the review window."}</p>}
-          {item.visibility === "link" && <button className="secondary-wide" onClick={copyInvite}>Copy invite link </button>}
+          {item.visibility === "link" && isCreator && <button className="secondary-wide" onClick={copyInvite}>Copy invite link </button>}
+          <button className="secondary-wide" onClick={downloadReminder}>Add deadline reminder (.ics)</button>
           </>}
           {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow "}</button>}
           {pendingContract&&!item.contract_id&&<button className="secondary-wide" disabled={busy==="verify-contract"} onClick={retryContractRegistration}>{busy==="verify-contract"?"Verifying…":"Verify existing deployment"}</button>}
           {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM </a></div>}
           {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ("+registeredCount+"/"+members.length+") "}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
-          {isCreator&&item.contract_id&&!settled&&!pendingCancelHash&&!pendingEmergencyRefundHash&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Settling…":pendingSettlementHash?"Confirm settlement ":"Settle commitment "}</button>}
+          {myMember?.deposit_status==="confirmed"&&item.contract_id&&!settled&&!pendingCancelHash&&!pendingEmergencyRefundHash&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Distributing…":pendingSettlementHash?"Confirm distribution ":"Distribute pool "}</button>}
           {isCreator&&item.contract_id&&!settled&&(pendingCancelHash!==null||Date.now()<deadlineTime)&&<button className="secondary-wide" disabled={busy==="cancel"} onClick={cancelCommitment}>{busy==="cancel"?"Cancelling…":pendingCancelHash?"Confirm pending cancellation ":"Cancel commitment and refund deposits"}</button>}
-          {myMember?.deposit_status==="confirmed"&&item.contract_id&&!settled&&(pendingEmergencyRefundHash!==null||Date.now()>=deadlineTime+Number(item.review_period_hours)*3_600_000+7*24*60*60*1000)&&<button className="secondary-wide" disabled={busy==="emergency-refund"} onClick={emergencyRefundCommitment}>{busy==="emergency-refund"?"Requesting refund…":pendingEmergencyRefundHash?"Confirm pending emergency refund ":"Refund everyone if organiser is inactive"}</button>}
+          {myMember?.deposit_status==="confirmed"&&item.contract_id&&!settled&&(pendingEmergencyRefundHash!==null||Date.now()>=reviewEndsAt+7*24*60*60*1000)&&<button className="secondary-wide" disabled={busy==="emergency-refund"} onClick={emergencyRefundCommitment}>{busy==="emergency-refund"?"Requesting refund…":pendingEmergencyRefundHash?"Confirm pending emergency refund ":"Refund everyone if organiser is inactive"}</button>}
           {registrationTxHash&&<div className="contract-status"><a href={"https://stellar.expert/explorer/testnet/tx/"+registrationTxHash} target="_blank" rel="noreferrer">Wallet registration receipt </a></div>}
           {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM </a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC </a></div>}
           {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}
@@ -459,7 +541,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       {isCreator && item.visibility === "invite_only" && !settled && <InviteManager commitmentId={id} />}
       <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt </a>}</div>)}</section>
       {payouts.length>0&&<section className="payout-summary"><span className="micro-label">YOUR SETTLEMENT</span><h2>{myPayoutTotal.toFixed(2)} USDC received</h2>{payouts.map((payout,index)=><div className="detail-info-row" key={index}><span>{payout.payout_type==="refund"?"Deposit refunded":payout.payout_type==="deposit_return"?"Deposit returned":"Reward share"}</span><b>{Number(payout.amount).toFixed(2)} USDC</b></div>)}</section>}
-      {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence </a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span></div>{reviewOpen&&canReview&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&!(item.verification_method==="organizer"&&!isCreator&&entry.submitter_id!==item.creator_id)&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
+      {checkins.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2>{checkins.map(checkin=><article className="evidence-card" key={checkin.id}><div className="evidence-card-head"><div><b>{checkin.display_name}</b><small>{checkin.checkin_date} · code {checkin.proof_code}</small></div></div><p>{checkin.note}</p><a href={checkin.evidence_url} target="_blank" rel="noreferrer">Open daily proof </a></article>)}</section>}
+      {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2><p className="review-policy">All {eligibleReviewers} eligible peers can vote until review closes. The majority of votes cast decides; zero votes refunds only that member. Votes are recorded on Stellar Testnet and cannot be changed.</p>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence </a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span><span>{entry.approvals + entry.rejections} / {eligibleReviewers} eligible votes cast</span></div>{reviewOpen&&canReview&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
       <p className="preview-disclaimer">Testnet only. Contract deployment, deposits and settlement are real Testnet transactions. Do not use mainnet funds.</p>
     </div>
   </main>;
