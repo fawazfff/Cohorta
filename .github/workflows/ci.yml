@@ -14,79 +14,35 @@ on:
     branches: [main]
 
 jobs:
-  lockfile:
-    name: Prepare reproducible npm dependencies
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Generate lockfile
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Apply non-breaking dependency security fixes
-        run: npm audit fix --package-lock-only --ignore-scripts || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cohorta-package-lock
-          path: package-lock.json
-          if-no-files-found: error
-      - name: Commit lockfile on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          git add package-lock.json
-          if git diff --cached --quiet -- package-lock.json; then
-            echo "package-lock.json is already current"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Add deterministic npm lockfile"
-          git pull --rebase origin main
-          git push origin HEAD:main
-
   web:
-    name: Web app build
-    needs: [lockfile]
+    name: Web app checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: cohorta-package-lock
-          path: .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Report dependency vulnerabilities
-        run: |
-          npm audit --json > /tmp/npm-audit.json || true
-          node - <<'NODE'
-          const audit = require("/tmp/npm-audit.json");
-          const advisories = Object.entries(audit.vulnerabilities || {}).map(([name, item]) => ({
-            name,
-            severity: item.severity,
-            range: item.range,
-            fixAvailable: item.fixAvailable,
-            via: item.via.map((entry) => typeof entry === "string" ? entry : entry.title),
-          }));
-          console.log(JSON.stringify({ summary: audit.metadata?.vulnerabilities, advisories }, null, 2));
-          NODE
       - name: Block high and critical dependency vulnerabilities
         run: npm audit --audit-level=high
       - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Verify committed escrow WASM matches its published hash
+        run: |
+          HASH=$(sha256sum public/wasm/cohorta_escrow.wasm | cut -d ' ' -f 1)
+          grep -q "$HASH" lib/escrow-wasm-hash.ts
       - run: npm run build
         env:
-          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+          DATABASE_URL: postgresql://user:pass@localhost:5432/cohorta
 
   contract:
     name: Soroban escrow tests
-    needs: [lockfile]
     runs-on: ubuntu-latest
+    # Scoped write ONLY for this job so main can rebuild/commit the escrow
+    # WASM binary (the GitHub integration cannot push binary files).
+    # Every other job stays contents:read and verify-only.
     permissions:
       contents: write
     defaults:
@@ -105,29 +61,19 @@ jobs:
           stellar --version
       - run: rustup target add wasm32v1-none
       - run: stellar contract build --manifest-path Cargo.toml --package cohorta-escrow --out-dir target/wasm
-      - name: Download local homepage photograph
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          mkdir -p ../public
-          curl -L --fail --retry 3 --retry-delay 2 'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=1600&q=85' -o ../public/cohorta-hero.jpg
-          test -s ../public/cohorta-hero.jpg
-          test "$(wc -c < ../public/cohorta-hero.jpg)" -gt 10000
       - uses: actions/upload-artifact@v4
         with:
           name: cohorta-escrow-wasm
           path: contracts/target/wasm/cohorta_escrow.wasm
           if-no-files-found: error
-      - name: Commit deployable WASM, hash and local image
+      - name: Commit rebuilt WASM and hash on main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: .
         run: |
-          mkdir -p ../public/wasm
-          cp target/wasm/cohorta_escrow.wasm ../public/wasm/cohorta_escrow.wasm
-          HASH=$(sha256sum target/wasm/cohorta_escrow.wasm | cut -d ' ' -f 1)
-          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\n' "$HASH" > ../lib/escrow-wasm-hash.ts
-          cd ..
-          git fetch origin main
-          git reset --mixed origin/main
+          cp contracts/target/wasm/cohorta_escrow.wasm public/wasm/cohorta_escrow.wasm
+          HASH=$(sha256sum public/wasm/cohorta_escrow.wasm | cut -d ' ' -f 1)
+          printf 'export const COHORTA_ESCROW_WASM_HASH = "%s";\n' "$HASH" > lib/escrow-wasm-hash.ts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+users.noreply.github.com"
-          git add public/wasm/cohorta_escrow.wasm lib/escrow-wasm-hash.ts public/cohorta-hero.jpg
+          git add public/wasm/cohorta_escrow.wasm lib/escrow-wasm-hash.ts
           git diff --cached --quiet || (git commit -m "Build Soroban escrow WASM artifact" && git push)
