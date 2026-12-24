@@ -28,6 +28,30 @@ function fakeFetch(status: number, body: unknown) {
   return async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
+test("verifies pull-request freshness from its latest commit, not comments or metadata edits", async () => {
+  const nowMs = Date.parse("2026-12-24T12:00:00Z");
+  const url = "https://github.com/fawazfff/Cohorta/pull/6";
+  const fetchPr = (commitDate: string) => async (requestedUrl: string) => {
+    if (requestedUrl.endsWith("/pulls/6")) {
+      return new Response(JSON.stringify({
+        updated_at: "2026-12-24T11:59:00Z",
+        head: { sha: "919388b74ce14293dcb29d546bf46cc0b252b78a" },
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ commit: { committer: { date: commitDate } } }), { status: 200 });
+  };
+  const fresh = await verifyGithubProof(url, {
+    nowMs,
+    fetchFn: fetchPr("2026-12-24T10:00:00Z"),
+  });
+  assert.equal(fresh.status, "verified");
+  const stale = await verifyGithubProof(url, {
+    nowMs,
+    fetchFn: fetchPr("2026-12-20T10:00:00Z"),
+  });
+  assert.equal(stale.status, "rejected");
+});
+
 test("verifies a fresh commit, rejects stale and missing proofs", async () => {
   const nowMs = Date.parse("2026-12-24T12:00:00Z");
   const url = "https://github.com/fawazfff/Cohorta/commit/919388b74ce14293dcb29d546bf46cc0b252b78a";
