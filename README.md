@@ -6,7 +6,7 @@ Cohorta helps small trusted groups make a shared commitment with daily proof, cl
 
 ## Deployment status
 
-The app is intended for Stellar Testnet and uses test USDC. The peer-voting and contract-settlement changes are being validated in a pull request. They are not a released production feature until the checks pass, the branch is merged and the Testnet deployment is verified.
+The app is live on Stellar Testnet with test USDC: peer voting, daily check-ins, judge demo mode, GitHub proof verification and in-app notifications are merged to `main` and deployed. Mainnet is intentionally out of scope for the hackathon (no funds, no audit yet — see `docs/MAINNET-READINESS.md`).
 
 Current app URL: https://cohorta-brown.vercel.app
 
@@ -18,6 +18,9 @@ Current app URL: https://cohorta-brown.vercel.app
 - Neon-backed commitment creation, open-group discovery, invitation links, joining and activity history.
 - Commitment rooms that show the shared goal, daily plan, completion requirements, deadline, deposit, voting rules, outcome example and payout rules before members deposit.
 - Daily check-ins with a per-member proof code, grace days and required-check-in count before final evidence.
+- Objective GitHub verification for build-in-public check-ins: a commit/PR proof URL must exist on GitHub and be under 36 hours old; other proof links stay peer-reviewed.
+- In-app notifications (check-in due, evidence submitted/vote needed, settlement ready) in the dashboard; optional email via Resend when `RESEND_API_KEY` (and `RESEND_FROM_EMAIL`) are set and `users.email` is populated — otherwise email is a documented no-op.
+- Scripted Testnet smoke test: `node scripts/testnet-smoke.mjs` (see `docs/SMOKE-TEST-RESULTS.md`).
 - Private-by-default visibility: invite-only, link-only (not listed, code never returned publicly), or explicitly public.
 - Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.
 - Wallet-signed Testnet USDC deposits, private evidence uploads or HTTPS links, SHA-256 evidence hashes bound into the on-chain completion record, one-time peer votes and one appeal after every eligible peer has voted to reject.
@@ -55,7 +58,7 @@ Never commit .env.local, database credentials or wallet secret keys.
 
 The Neon production branch has the Cohorta schema provisioned. The schema source is in db/schema.sql. The application uses DATABASE_URL; use a direct connection only for schema migrations.
 
-Before deploying v2 code to an existing database, run db/schema.sql once. It is idempotent and adds the daily-check-in, template, visibility and review-period columns. Then check /api/health to confirm the app can query Postgres.
+Before deploying new code to an existing database, run db/schema.sql once. It is idempotent (v2 daily-check-in/template/visibility columns, v3 notifications + verification columns). App code is fail-soft if v3 tables are missing, but notifications will not persist until migrated. Then check /api/health to confirm the app can query Postgres.
 
 ## Checks
 
