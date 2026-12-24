@@ -32,7 +32,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const item = rows[0];
     if (!item) return NextResponse.json({ error: "Daily check-ins are available only to deposited members." }, { status: 403 });
     if (!item.daily_checkins) return NextResponse.json({ error: "Daily check-ins are not enabled for this group." }, { status: 409 });
-    if (!["open", "locked"].includes(item.status)) {\n      return NextResponse.json({ error: "This commitment is no longer accepting daily check-ins." }, { status: 409 });\n    }\n    if (Date.now() >= new Date(item.deadline).getTime()) {
+    if (!["open", "locked"].includes(item.status)) {
+      return NextResponse.json({ error: "This commitment is no longer accepting daily check-ins." }, { status: 409 });
+    }
+    if (Date.now() >= new Date(item.deadline).getTime()) {
       return NextResponse.json({ error: "The commitment deadline has passed." }, { status: 409 });
     }
 
