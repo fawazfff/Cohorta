@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
+import { isStellarPublicKey } from "@/lib/stellar-auth";
 import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const walletAddress = typeof body.walletAddress === "string" ? body.walletAddress.trim() : "";
-    if (walletAddress && !/^G[A-Z2-7]{55}$/.test(walletAddress)) {
+    if (walletAddress && !isStellarPublicKey(walletAddress)) {
       return NextResponse.json({ error: "Enter a valid Stellar public wallet address, or leave it blank." }, { status: 400 });
     }
     const commitment = await getDb().query(
