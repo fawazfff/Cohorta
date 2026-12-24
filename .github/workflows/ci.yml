@@ -79,6 +79,10 @@ jobs:
       - name: Block high and critical dependency vulnerabilities
         run: npm audit --audit-level=high
       - run: npm run lint
+      - name: TypeScript type check
+        run: npm run typecheck
+      - name: Run application tests
+        run: npm test
       - run: npm run build
         env:
           DATABASE_URL: postgres://ci:ci@localhost:5432/ci
