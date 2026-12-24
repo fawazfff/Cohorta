@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     const objectKey = "commitments/" + id + "/" + user.id + "/" + randomUUID() + "-" + filename;
     await ensureEvidenceBucketCors();
-    const uploadUrl = await createEvidenceUploadUrl(objectKey, contentType);
+    const uploadUrl = await createEvidenceUploadUrl(objectKey, contentType, size);
     return NextResponse.json({ uploadUrl, objectKey, contentType, expiresIn: 600 });
   } catch (error) {
     console.error("evidence upload URL failed", error);
