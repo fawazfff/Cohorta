@@ -49,6 +49,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "This commitment has already been settled." }, { status: 409 });
     }
 
+    // Authorise before making RPC calls or synchronising any participant rows.
+    const isCreator = commitment.creator_id === user.id;
+    if (!isCreator) {
+      const actorRows = await sql.query(
+        "SELECT id FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid AND deposit_status = 'confirmed' LIMIT 1",
+        [id, user.id],
+      );
+      if (!actorRows.length) {
+        return NextResponse.json({ error: "Only the organiser or a deposited group member can confirm this transaction." }, { status: 403 });
+      }
+    }
+
     const server = new rpc.Server(RPC_URL);
     const transaction = await server.getTransaction(txHash);
     if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
@@ -64,6 +76,17 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const state = settlementState.result as [boolean, unknown[]];
     if (!Array.isArray(state) || state.length !== 2 || !Array.isArray(state[1])) {
       return NextResponse.json({ error: "Could not read the escrow settlement outcome." }, { status: 400 });
+    }
+
+    const refunded = state[0] === true;
+    const cancelled = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_cancelled", [commitment.creator_wallet_address]);
+    const emergencyRefunded = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_emergency_refunded");
+    const expectedEvent = refunded
+      ? cancelled ? "escrow_cancelled" : emergencyRefunded ? "escrow_emergency_refunded" : "escrow_refunded"
+      : "escrow_settled";
+    const expectedTopics = emergencyRefunded ? [] : [commitment.creator_wallet_address];
+    if (!hasContractEvent(transaction, commitment.contract_id, expectedEvent, expectedTopics)) {
+      return NextResponse.json({ error: "This transaction does not contain the expected settlement event from this escrow and organiser." }, { status: 400 });
     }
 
     const allMembers = await sql.query(
@@ -98,25 +121,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       [id],
     );
     const unresolvedEvidence = Number(unresolvedRows[0]?.count ?? 0);
-    const refunded = state[0] === true;
-    const cancelled = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_cancelled", [commitment.creator_wallet_address]);
-    const emergencyRefunded = refunded && hasContractEvent(transaction, commitment.contract_id, "escrow_emergency_refunded");
-    const actorRows = await sql.query(
-      "SELECT id FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid AND deposit_status = 'confirmed' LIMIT 1",
-      [id, user.id],
-    );
-    const isCreator = commitment.creator_id === user.id;
-    if (!isCreator && !actorRows.length) {
-      return NextResponse.json({ error: "Only the organiser or a deposited group member can confirm this transaction." }, { status: 403 });
-    }
-    const expectedEvent = refunded
-      ? cancelled ? "escrow_cancelled" : emergencyRefunded ? "escrow_emergency_refunded" : "escrow_refunded"
-      : "escrow_settled";
-    const expectedTopics = emergencyRefunded ? [] : [commitment.creator_wallet_address];
-    if (!hasContractEvent(transaction, commitment.contract_id, expectedEvent, expectedTopics)) {
-      return NextResponse.json({ error: "This transaction does not contain the expected settlement event from this escrow and organiser." }, { status: 400 });
-    }
-
     const onChainWinners = state[1].map(address => String(address));
     const membersByWallet = new Map(members.map(member => [String(member.wallet_address), member]));
     const winners = onChainWinners.map(address => membersByWallet.get(address)).filter(Boolean) as typeof members;

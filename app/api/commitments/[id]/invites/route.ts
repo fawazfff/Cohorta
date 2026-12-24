@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
+import { isStellarPublicKey } from "@/lib/stellar-auth";
 
 export const runtime = "nodejs";
 
@@ -31,11 +32,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
+    if (!(await withinRateLimit(request, user.id, "create_invite", 20, 3600))) {
+      return NextResponse.json({ error: "Too many invitations created. Please wait and try again." }, { status: 429 });
+    }
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const walletAddress = typeof body.walletAddress === "string" ? body.walletAddress.trim() : "";
-    if (walletAddress && !/^G[A-Z2-7]{55}$/.test(walletAddress)) {
+    if (walletAddress && !isStellarPublicKey(walletAddress)) {
       return NextResponse.json({ error: "Enter a valid Stellar public wallet address, or leave it blank." }, { status: 400 });
     }
     const commitment = await getDb().query(

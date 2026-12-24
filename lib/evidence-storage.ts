@@ -88,8 +88,13 @@ export function safeEvidenceFilename(value: string) {
   return name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+/, "").slice(0, 100) || "evidence";
 }
 
-export async function createEvidenceUploadUrl(key: string, contentType: string) {
-  return getSignedUrl(getEvidenceStorage(), new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType }), { expiresIn: 600 });
+export async function createEvidenceUploadUrl(key: string, contentType: string, size: number) {
+  return getSignedUrl(getEvidenceStorage(), new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    ContentType: contentType,
+    ContentLength: size,
+  }), { expiresIn: 600 });
 }
 
 export async function createEvidenceDownloadUrl(key: string) {
