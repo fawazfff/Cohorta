@@ -24,7 +24,7 @@ export default async function CommitmentPage({params,searchParams}:{params:Promi
   const query=await searchParams;
   const card=await getShareCard(id).catch(()=>null);
   return <>
-    {card&&<section className="form-page-intro" aria-label="Commitment summary"><span className="eyebrow">GROUP COMMITMENT · STELLAR TESTNET</span><h1>{card.title}</h1><p>{shareCardSummary(card)}. {card.description}</p></section>}
+    {card&&<section className="ssr-summary" aria-label="Commitment summary"><span className="eyebrow">GROUP COMMITMENT · STELLAR TESTNET</span><h1>{card.title}</h1><p>{shareCardSummary(card)}. {card.description}</p></section>}
     <CommitmentDetailClient id={id} inviteCode={query.code}/>
   </>;
 }
