@@ -10,11 +10,11 @@ test("email validation", () => {
 test("resend payload + mocked send", async () => {
   const payload = buildEmailPayload("Cohorta <n@example.com>", "a@example.com", "Vote needed", "Body");
   assert.deepEqual(payload.to, ["a@example.com"]);
-  let seen: { url: string; init: { body: string } } | null = null;
+  const seen: { url?: string; body?: string } = {};
   const ok = await sendResendEmail("test-key", payload, (async (url: string, init: { body: string }) => {
-    seen = { url, init }; return { ok: true };
+    seen.url = url; seen.body = init.body; return { ok: true };
   }) as unknown as typeof fetch);
   assert.equal(ok, true);
-  assert.equal(seen?.url, "https://api.resend.com/emails");
-  assert.equal(JSON.parse(seen?.init.body ?? "{}").subject, "Vote needed");
+  assert.equal(seen.url, "https://api.resend.com/emails");
+  assert.equal(JSON.parse(seen.body ?? "{}").subject, "Vote needed");
 });
