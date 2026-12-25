@@ -477,11 +477,11 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   }
 
   if (loading) return <main className="page-shell"><div className="loading-state">Loading commitment…</div></main>;
-  if (!item) return <main className="page-shell"><Link href="/explore"> Explore groups</Link><p>{error || "Commitment not found."}</p></main>;
+  if (!item) return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><b>cohorta</b></Link><Link href="/explore">Explore groups</Link></header><section className="form-page-intro"><h1>Commitment not found.</h1><p role="alert">{error || "This link may be private, expired or wrong. Ask the organiser for a fresh invite link."}</p></section></main>;
 
   return <main className="page-shell">
     <header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace </Link></div></header>
-    <div className="detail-page">
+    <div className="detail-page">{typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("created")==="1"&&<p className="workspace-notice" role="status"><b>Commitment created.</b> Next: deploy the Testnet escrow below, then share the invite link so members can join and deposit.</p>}
       <Link className="back-link" href="/explore"> Back to explore</Link>
       <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>
       <section className="commitment-agreement">
@@ -496,13 +496,13 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       </section>
       <div className="detail-grid">
         <section className="detail-main-card">
-          <div className="detail-card-head"><div><span className="micro-label">POTENTIAL POOL</span><h2>{(Number(item.deposit_amount)*item.max_participants).toFixed(2)} <small>USDC</small></h2></div></div>
+          <div className="detail-card-head"><div><span className="micro-label">POOL SO FAR · MAX {(Number(item.deposit_amount)*item.max_participants).toFixed(2)} USDC</span><h2>{(Number(item.deposit_amount)*item.funded_count).toFixed(2)} <small>USDC</small></h2></div></div>
           <div className="pool-track detail-track">{Array.from({length:item.max_participants}).map((_,i)=><i key={i} className={i<item.member_count?"":"empty"}/>)}</div>
           <div className="detail-meta"><span>{item.member_count} of {item.max_participants} members</span><span>{item.funded_count} deposits confirmed</span></div>
           <div className="detail-separator"/>
           <div className="detail-info-row"><span>Deposit per person</span><b>{Number(item.deposit_amount).toFixed(2)} USDC</b></div>
           <div className="detail-info-row"><span>Minimum group size</span><b>{item.min_participants} people</b></div>
-          <div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString()}</b></div>
+          <div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})} ({Intl.DateTimeFormat().resolvedOptions().timeZone})</b></div>
           <div className="detail-info-row"><span>Review period</span><b>{item.review_period_secs && item.review_period_secs < 3600 ? Math.round(item.review_period_secs / 60) + " minutes" : Math.round(Number(item.review_period_secs ?? item.review_period_hours * 3600) / 3600) + " hours"}</b></div>
           <div className="detail-info-row"><span>Daily plan</span><b>{item.daily_checkins ? Number(item.duration_days ?? 7) + " days · " + Number(item.grace_days ?? 1) + " grace · " + dailySliceAmount.toFixed(2) + " test USDC stake, all-or-nothing" : "Final evidence only"}</b></div>
           <div className="detail-info-row"><span>Visibility</span><b>{item.visibility === "public" ? "Public" : item.visibility === "link" ? "Link only" : "Invite only"}</b></div>
@@ -514,7 +514,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         </section>
         <aside className="detail-side-card">
           <span className="micro-label">YOUR NEXT STEP</span>
-          {!myMember ? <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ":"Connect wallet to join "}</button></> :
+          {!myMember ? (item.status!=="open"||Date.now()>deadlineTime||item.member_count>=item.max_participants ? <><h3>Joining is closed.</h3><p>{item.member_count>=item.max_participants?"This group is full.":Date.now()>deadlineTime?"The deadline has passed, so new members cannot join.":"This group is no longer open to new members."} You can still read the agreement and results here.</p></> : <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining. Joining saves your place; you deposit {Number(item.deposit_amount).toFixed(2)} test USDC from your own wallet once escrow is ready.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ":"Connect wallet to join "}</button></>) :
           <><h3>{settled?"This commitment is settled.":"You're in this group."}</h3><p>{item.status==="refunded"?"Your deposit was refunded.":item.status==="completed"&&myMember!.deposit_status==="forfeited"?"Your deposit was forfeited under the agreed rules.":item.status==="completed"&&myMember!.completion_status==="approved"?"Your deposit and reward share were settled.":myMember!.deposit_status==="confirmed"?"Your deposit is confirmed on Stellar Testnet.":myMember!.deposit_status==="pending"?"Your place is saved. Complete the deposit when escrow is ready.":"Your deposit status: "+myMember!.deposit_status+"."}</p>
           {myMember!.deposit_status==="pending"&&item.contract_id&&registered&&registeredCount>=item.min_participants&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":pendingDepositHash?"Confirm pending deposit ":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC "}</button>}
           {myMember!.deposit_status==="pending"&&!item.contract_id&&!settled&&<p className="muted-note">Waiting for the organiser to deploy escrow.</p>}

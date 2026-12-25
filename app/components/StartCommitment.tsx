@@ -8,12 +8,12 @@ import { useWallet } from "./WalletProvider";
 export default function StartCommitment() {
   const { authenticated, address, connect, connecting, error: walletError } = useWallet();
   const router = useRouter();
-  const [title,setTitle]=useState("");
-  const [description,setDescription]=useState("");
+  const [title,setTitle]=useState("Ship in public for 14 days");
+  const [description,setDescription]=useState("Post one shipped update every day with a GitHub commit, pull request or live link. Include the daily proof code in the update note.");
   const [amount,setAmount]=useState("2");
   const [max,setMax]=useState("5");
   const [min,setMin]=useState("2");
-  const [deadline,setDeadline]=useState("");
+  const [deadline,setDeadline]=useState(()=>new Date(Date.now()+14*86400000).toISOString().slice(0,10));
   const [visibility,setVisibility]=useState("invite_only");
   const [template,setTemplate]=useState("build_in_public");
   const [durationDays,setDurationDays]=useState("14");
@@ -36,7 +36,9 @@ export default function StartCommitment() {
   }
 
   async function submit(event:React.FormEvent<HTMLFormElement>){
-    event.preventDefault();setSaving(true);setError("");
+    event.preventDefault();
+    if(template!=="demo"&&dailyCheckins){const required=Math.max(1,Number(durationDays||1)-Number(graceDays||0));const daysAvailable=Math.ceil((new Date(deadline+"T23:59:59").getTime()-Date.now())/86400000);if(daysAvailable<required){setError(`This plan needs ${required} daily check-ins but the deadline only leaves ${Math.max(0,daysAvailable)} day(s). Move the deadline or reduce duration/grace.`);return;}}
+    setSaving(true);setError("");
     try{
       const response=await fetch("/api/commitments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,description,depositAmount:amount,maxParticipants:max,minParticipants:min,deadline:template==="demo"?new Date(Date.now()+10*60000).toISOString():new Date(deadline+"T23:59:59").toISOString(),visibility,verificationMethod:"peer_vote",template,durationDays,graceDays,dailyCheckins,isDemo:template==="demo"})});
       const result=await response.json();

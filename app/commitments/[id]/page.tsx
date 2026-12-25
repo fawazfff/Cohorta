@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import CommitmentDetailClient from "../../components/CommitmentDetailClient";
 import { getShareCard, shareCardSummary } from "@/lib/share-card";
 
@@ -15,4 +16,4 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   };
 }
 
-export default async function CommitmentPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{code?:string}>}){const {id}=await params;const query=await searchParams;return <CommitmentDetailClient id={id} inviteCode={query.code}/>;}
+export default async function CommitmentPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{code?:string}>}){const {id}=await params;if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))notFound();const query=await searchParams;return <CommitmentDetailClient id={id} inviteCode={query.code}/>;}

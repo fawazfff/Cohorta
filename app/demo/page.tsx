@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "10-minute judge demo | Cohorta",
-  description: "Run the full Cohorta flow on Stellar Testnet in about 10 minutes: create, invite, deposit test USDC, check in, vote, settle.",
+  title: "Judge demo, about 15 minutes | Cohorta",
+  description: "Run the full Cohorta flow on Stellar Testnet in about 15 minutes with two wallets: create, invite, deposit test USDC, check in, vote, settle.",
 };
 
 const steps = [
@@ -19,10 +19,10 @@ export default function DemoPage() {
     <header className="page-header"><Link className="app-brand" href="/"><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/explore">Explore groups</Link></div></header>
     <section className="form-page-intro">
       <span className="eyebrow">JUDGE DEMO · STELLAR TESTNET ONLY</span>
-      <h1>Full flow in 10 minutes.</h1>
-      <p>Create, invite, deposit, check in, vote, settle. No real funds, no mainnet. Prefer to just look first? Open the seeded demo cohort on Explore.</p>
+      <h1>Full flow in about 15 minutes.</h1>
+      <p>Create, invite, deposit, check in, vote, settle. You need two Testnet wallets (yours plus a second wallet or a friend), because peer voting needs another member. The demo group itself runs 10 minutes to its deadline, then a 5-minute review. No real funds, no mainnet. Prefer to just look first? Open the seeded demo cohort on Explore.</p>
       <div className="hero-action-row">
-        <Link className="primary-button" href="/start?demo=1">Launch 10-minute demo</Link>
+        <Link className="primary-button" href="/start?demo=1">Launch demo group</Link>
         <Link className="ghost-button" href="/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2">Open seeded demo cohort</Link>
       </div>
       <p>
