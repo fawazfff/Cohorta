@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useWallet } from "./WalletProvider";
-import { mainnetEnabled, MAINNET_GATE_MESSAGE, type CohortNetwork } from "@/lib/networks";
+import { mainnetEnabled, MAINNET_GATE_MESSAGE, parseNetwork, type CohortNetwork } from "@/lib/networks";
 
 /**
  * Entry gate: choose Testnet or Mainnet before entering the app.
@@ -15,16 +15,45 @@ export default function NetworkGate() {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const [picked, setPicked] = useState<CohortNetwork>("testnet");
   const [confirmed, setConfirmed] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
+      // Respect the saved network as the initial pick.
+      setPicked(parseNetwork(window.localStorage.getItem("cohorta-network")));
       setChosen(window.localStorage.getItem("cohorta-network-chosen") === "1");
     } catch {
       setChosen(true);
     }
   }, []);
 
+  // Accessibility: focus into the dialog, trap Tab inside it, and let
+  // Escape dismiss keeping the saved network.
+  useEffect(() => {
+    if (chosen !== false) return;
+    const card = cardRef.current;
+    card?.querySelector<HTMLElement>(".network-option.active, button")?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key !== "Tab" || !card) return;
+      const focusables = Array.from(card.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href]'));
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosen, picked]);
+
   if (chosen !== false) return null;
+
+  function dismiss() {
+    // Escape: keep the saved network, just close the gate.
+    try { window.localStorage.setItem("cohorta-network-chosen", "1"); } catch {}
+    setChosen(true);
+  }
 
   function enter() {
     setNetwork(picked);
@@ -37,7 +66,7 @@ export default function NetworkGate() {
 
   return (
     <div className="network-gate-backdrop" role="dialog" aria-modal="true" aria-label="Choose your Stellar network">
-      <div className="network-gate-card">
+      <div className="network-gate-card" ref={cardRef}>
         <Image src="/cohorta-mark.svg" alt="" width={52} height={52} />
         <span className="micro-label">COHORTA · CHOOSE YOUR NETWORK</span>
         <h1>Testnet or Mainnet?</h1>
