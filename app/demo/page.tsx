@@ -1,4 +1,5 @@
 import Link from "next/link";
+import WalletButton from "../components/WalletButton";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -19,7 +20,7 @@ const steps = [
 
 export default function DemoPage() {
   return <main className="page-shell">
-    <header className="page-header"><Link className="app-brand" href="/"><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/explore">Explore groups</Link></div></header>
+    <header className="page-header"><Link className="app-brand" href="/"><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/explore">Explore groups</Link><WalletButton/></div></header>
     <section className="form-page-intro">
       <span className="eyebrow">JUDGE DEMO · STELLAR TESTNET ONLY</span>
       <h1>Full flow in about 20 minutes.</h1>
