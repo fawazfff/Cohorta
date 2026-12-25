@@ -8,7 +8,7 @@ export type ShareCard = {
 /** Public commitments only. Private/link groups get a generic card so a
  *  shared link never leaks the goal, members or stakes. */
 export async function getShareCard(id: string): Promise<ShareCard | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   try {
     const rows = await getDb().query(
       "SELECT c.title, c.description, c.deadline, c.deposit_amount::text AS deposit_amount, c.max_participants, c.status, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND c.visibility = 'public' GROUP BY c.id LIMIT 1",

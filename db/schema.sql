@@ -213,3 +213,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_token_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_expires_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS users_email_verify_token_idx ON users(email_verify_token_hash) WHERE email_verify_token_hash IS NOT NULL;
+
+-- Additive columns for databases created before these existed in the
+-- CREATE TABLE statements above. Idempotent; safe to re-run.
+ALTER TABLE evidence_submissions ADD COLUMN IF NOT EXISTS object_key TEXT;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS min_participants INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS contract_id TEXT;
+ALTER TABLE commitments ADD COLUMN IF NOT EXISTS invite_code TEXT DEFAULT encode(gen_random_bytes(12),'hex');
+ALTER TABLE commitment_members ADD COLUMN IF NOT EXISTS deposit_tx_hash TEXT;

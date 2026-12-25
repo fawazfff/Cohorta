@@ -93,6 +93,12 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      {
+        // Stable public brand assets: cache a day, revalidate in background
+        // instead of revalidating on every visit.
+        source: "/:file(cohorta-hero.jpg|cohorta-mark.svg)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
     ];
   },
 };

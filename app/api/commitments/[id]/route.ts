@@ -10,7 +10,7 @@ const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const user = await getSessionUser(request);
     await getDb().query("UPDATE commitments SET status = 'review', updated_at = now() WHERE status IN ('open', 'locked') AND deadline <= now() AND settlement_tx_hash IS NULL");
     const rows = await getDb().query(

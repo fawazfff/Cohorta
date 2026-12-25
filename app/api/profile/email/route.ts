@@ -45,7 +45,8 @@ export async function PUT(request: NextRequest) {
   if (!(await withinRateLimit(request, user.id, "profile_email", 10, 3600))) {
     return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
   }
-  const body = await request.json().catch(() => ({}));
+  const parsed = await request.json().catch(() => ({}));
+  const body = parsed && typeof parsed === "object" ? parsed : {};
   const email = String(body.email ?? "").trim().toLowerCase();
   if (email && !isValidEmail(email)) return NextResponse.json({ error: "Enter a valid email address, or leave it blank to opt out." }, { status: 400 });
   const sql = getDb();
@@ -61,6 +62,18 @@ export async function PUT(request: NextRequest) {
     }
     return NextResponse.json({ ok: true, email: null, emailVerified: false, emailConfigured: isEmailConfigured() });
   }
+  // Per-recipient bucket: wallets are free, so per-user limits alone let
+  // many wallets spam one inbox and burn the Brevo quota.
+  const recipientKey = createHash("sha256").update(email).digest("hex");
+  if (!(await withinRateLimit(request, recipientKey, "profile_email_recipient", 3, 3600))) {
+    return NextResponse.json({ error: "Too many verification emails to that address. Please wait and try again." }, { status: 429 });
+  }
+  try {
+    const current = await sql.query("SELECT email, email_verified_at FROM users WHERE id = $1::uuid", [user.id]);
+    if (current[0]?.email === email && current[0]?.email_verified_at) {
+      return NextResponse.json({ ok: true, email, emailVerified: true, verificationAvailable: true, verificationEmailSent: false, emailConfigured: isEmailConfigured() });
+    }
+  } catch { /* verification columns unmigrated; fall through */ }
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
   try {

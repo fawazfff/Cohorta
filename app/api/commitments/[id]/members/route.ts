@@ -17,10 +17,10 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
       return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
     }
     const { id } = await context.params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const targetUserId = String(body.userId ?? user.id);
-    if (!/^[0-9a-f-]{36}$/i.test(targetUserId)) return NextResponse.json({ error: "Invalid member." }, { status: 400 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)) return NextResponse.json({ error: "Invalid member." }, { status: 400 });
 
     const sql = getDb();
     const rows = await sql.query(
