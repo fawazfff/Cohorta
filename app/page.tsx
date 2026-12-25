@@ -12,7 +12,7 @@ export default function Home() {
         <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Deploy a Testnet escrow for your group and settle the result on Stellar.</p>
         <div className="hero-action-row">
           <Link className="primary-button" href="/start">Start a commitment <span></span></Link>
-          <Link className="ghost-button" href="/how-it-works">See how it works</Link>
+          <Link className="ghost-button" href="/how-it-works">See how it works</Link><Link className="ghost-button" href="/demo">Try the 10-minute judge demo</Link>
         </div>
         <div className="trust-row"><span>Built on</span><strong>STELLAR</strong><b>×</b><strong>SOROBAN</strong></div>
         

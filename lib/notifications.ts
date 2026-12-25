@@ -3,6 +3,8 @@
 // migrated yet, or RESEND_API_KEY is not set, the app keeps working and
 // notifications simply do not persist / send.
 
+import { buildEmailPayload, isValidEmail, sendResendEmail } from "./email";
+
 type Sql = { query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]> };
 
 export type NotificationKind = "checkin_due" | "evidence_submitted" | "vote_needed" | "settlement_ready";
@@ -49,13 +51,8 @@ async function sendEmailNotifications(
   }
   for (const row of rows) {
     const email = String(row.email || "");
-    if (!email.includes("@")) continue;
-    await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [email], subject: input.title, text: input.body }),
-      signal: AbortSignal.timeout(8000),
-    });
+    if (!isValidEmail(email)) continue;
+    await sendResendEmail(apiKey, buildEmailPayload(from, email, input.title, input.body));
   }
 }
 

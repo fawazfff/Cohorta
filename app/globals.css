@@ -2118,3 +2118,11 @@ main, .page-shell, .shell, .app-frame, .app-main, .workspace-content {
 .review-policy{margin:8px 0 18px;color:rgba(23,22,18,.62);font-size:12px;line-height:1.6}
 .evidence-votes span:last-child{margin-left:auto}
 @media(max-width:760px){.commitment-agreement{padding:20px}.agreement-points{grid-template-columns:1fr}.agreement-footnote{font-size:11px}}
+
+/* Accessibility pass: skip link, visible focus, touch targets */
+.skip-link{position:absolute;left:-9999px;top:0;z-index:100;background:#171612;color:#fff8e7;padding:12px 18px;border-radius:0 0 8px 0;font-weight:700}
+.skip-link:focus{left:0}
+:where(a,button,input,textarea,select,summary,[tabindex]):focus-visible{outline:3px solid #3159d9;outline-offset:2px}
+:where(button,.primary-button,.ghost-button,.primary-wide,.secondary-wide){min-height:44px}
+:where(input,select,textarea){min-height:44px}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
