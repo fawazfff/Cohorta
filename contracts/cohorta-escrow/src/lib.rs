@@ -873,4 +873,84 @@ mod test {
         ));
     }
 
+    #[test]
+    fn emergency_refund_by_unregistered_outsider_is_terminal() {
+        // Deadline 10, review period 10, so the seven-day emergency grace
+        // period ends at 10 + 10 + 7 days. The caller below is neither the
+        // admin, a registered member, nor a depositor: if the organiser
+        // disappears, literally anyone must be able to release the funds.
+        let (env, admin, alice, bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+        let outsider = Address::generate(&env);
+        assert!(!client.is_registered(&outsider));
+
+        // Blocked during review, at the moment review ends, and one second
+        // before the grace period ends.
+        for timestamp in [19, 20, 10 + 10 + 7 * 24 * 60 * 60 - 1] {
+            env.ledger().set_timestamp(timestamp);
+            assert!(matches!(
+                client.try_emergency_refund(&outsider),
+                Err(Ok(EscrowError::SettlementTooEarly))
+            ));
+        }
+
+        env.ledger().set_timestamp(10 + 10 + 7 * 24 * 60 * 60);
+        assert_eq!(client.emergency_refund(&outsider), 2);
+
+        let token = StellarAssetClient::new(&env, &token_address);
+        assert_eq!(token.balance(&alice), 1_000);
+        assert_eq!(token.balance(&bob), 1_000);
+        assert_eq!(token.balance(&contract_id), 0);
+        let refunded = client.refunded_participants();
+        assert_eq!(refunded.len(), 2);
+        assert!(refunded.contains(&alice));
+        assert!(refunded.contains(&bob));
+        let (is_refunded, winners) = client.settlement_summary();
+        assert!(is_refunded);
+        assert_eq!(winners.len(), 0);
+
+        // Terminal: no second emergency refund, settlement, or cancellation
+        // can move funds again after an emergency refund.
+        assert!(matches!(
+            client.try_emergency_refund(&outsider),
+            Err(Ok(EscrowError::AlreadySettled))
+        ));
+        assert!(matches!(
+            client.try_settle(),
+            Err(Ok(EscrowError::AlreadySettled))
+        ));
+        assert!(matches!(
+            client.try_cancel(&admin),
+            Err(Ok(EscrowError::AlreadySettled))
+        ));
+        assert_eq!(token.balance(&alice), 1_000);
+        assert_eq!(token.balance(&bob), 1_000);
+    }
+
+    #[test]
+    fn emergency_refund_cannot_override_a_completed_settlement() {
+        let (env, _admin, alice, bob, _carol, token_address, contract_id) = setup(2, 5);
+        let client = CohortaEscrowClient::new(&env, &contract_id);
+        client.deposit(&alice);
+        client.deposit(&bob);
+        client.submit_completion(&alice, &1, &BytesN::from_array(&env, &[7_u8; 32]));
+        env.ledger().set_timestamp(10);
+        client.vote_completion(&bob, &alice, &true);
+        env.ledger().set_timestamp(20);
+        assert_eq!(client.settle(), 1);
+
+        // Even after the full emergency window, a settled escrow stays settled.
+        env.ledger().set_timestamp(10 + 10 + 7 * 24 * 60 * 60);
+        let outsider = Address::generate(&env);
+        assert!(matches!(
+            client.try_emergency_refund(&outsider),
+            Err(Ok(EscrowError::AlreadySettled))
+        ));
+        let token = StellarAssetClient::new(&env, &token_address);
+        assert_eq!(token.balance(&alice), 1_100);
+        assert_eq!(token.balance(&bob), 900);
+    }
+
 }
