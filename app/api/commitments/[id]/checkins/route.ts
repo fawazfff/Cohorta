@@ -55,8 +55,29 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
       if (proof.status === "verified") {
         verificationStatus = "github_verified";
-        verificationDetail = `${proof.ref?.kind} ${proof.activityAt ?? ""}`.trim();
+        verificationDetail = `${proof.ref?.kind} ${proof.activityAt ?? ""}${proof.author ? ` @${proof.author}` : ""}`.trim();
+        // Author binding: once a member verifies as one GitHub account in
+        // this group, later proofs must come from the same account.
+        if (proof.author) {
+          const prior = await sql.query(
+            "SELECT verification_detail FROM daily_checkins WHERE member_id = $1::uuid AND verification_status = 'github_verified' AND verification_detail LIKE '%@%' ORDER BY checkin_date ASC LIMIT 1",
+            [item.member_id],
+          ).catch(() => []);
+          const priorAuthor = String(prior[0]?.verification_detail ?? "").match(/@([A-Za-z0-9-]+)/)?.[1];
+          if (priorAuthor && priorAuthor.toLowerCase() !== proof.author.toLowerCase()) {
+            return NextResponse.json({ error: `Your earlier proofs in this group were verified as @${priorAuthor}. Submit proof from that GitHub account.` }, { status: 400 });
+          }
+        }
       }
+    }
+    // Reuse prevention: the same proof link cannot be recycled by another
+    // member or on another day in this group.
+    const reused = await sql.query(
+      "SELECT 1 FROM daily_checkins WHERE commitment_id = $1::uuid AND evidence_url = $2 AND NOT (member_id = $3::uuid AND checkin_date = $4::date) LIMIT 1",
+      [id, evidenceUrl, item.member_id, today],
+    ).catch(() => []);
+    if (reused.length) {
+      return NextResponse.json({ error: "That proof link was already used. Submit today's own proof." }, { status: 409 });
     }
     const evidenceHash = sha256Hex(`${id}:${item.member_id}:${today}:${evidenceUrl}`);
     let saved;

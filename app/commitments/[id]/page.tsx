@@ -11,9 +11,19 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return {
     title: `${card.title} | Cohorta`,
     description,
-    openGraph: { title: card.title, description, type: "website", siteName: "Cohorta" },
+    alternates: { canonical: `/commitments/${id}` },
+    openGraph: { title: card.title, description, type: "website", siteName: "Cohorta", url: `/commitments/${id}` },
     twitter: { card: "summary_large_image", title: card.title, description },
   };
 }
 
-export default async function CommitmentPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{code?:string}>}){const {id}=await params;if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))notFound();const query=await searchParams;return <CommitmentDetailClient id={id} inviteCode={query.code}/>;}
+export default async function CommitmentPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{code?:string}>}){
+  const {id}=await params;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))notFound();
+  const query=await searchParams;
+  const card=await getShareCard(id).catch(()=>null);
+  return <>
+    {card&&<section className="form-page-intro" aria-label="Commitment summary"><span className="eyebrow">GROUP COMMITMENT · STELLAR TESTNET</span><h1>{card.title}</h1><p>{shareCardSummary(card)}. {card.description}</p></section>}
+    <CommitmentDetailClient id={id} inviteCode={query.code}/>
+  </>;
+}

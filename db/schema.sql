@@ -207,3 +207,9 @@ CREATE INDEX IF NOT EXISTS notifications_user_created_idx
 
 CREATE UNIQUE INDEX IF NOT EXISTS commitments_contract_id_unique ON commitments(contract_id) WHERE contract_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS commitments_contract_deploy_tx_unique ON commitments(contract_deploy_tx_hash) WHERE contract_deploy_tx_hash IS NOT NULL;
+
+-- Email ownership verification. Idempotent; app is fail-soft until run.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_token_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_expires_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS users_email_verify_token_idx ON users(email_verify_token_hash) WHERE email_verify_token_hash IS NOT NULL;

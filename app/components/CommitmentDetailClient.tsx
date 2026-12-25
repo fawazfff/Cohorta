@@ -64,6 +64,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     } catch {
       // The in-memory state still allows the current session to continue.
     }
+    fetch("/api/commitments/" + id + "/pending-tx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, value }) }).catch(() => undefined);
   }
 
   function clearPending(kind: "contract" | "deposit" | "settlement" | "cancel" | "emergencyRefund") {
@@ -94,7 +95,21 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     } catch {
       // Ignore malformed local recovery data and let the normal flow continue.
     }
-  }, [pendingStorageKey, address]);
+    // Cross-browser recovery: hashes recorded server-side for this wallet.
+    fetch("/api/commitments/" + id + "/pending-tx", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        const saved = data?.pending ?? {};
+        if (saved.contract && typeof saved.contract === "object") {
+          const v = saved.contract as { contractId?: unknown; txHash?: unknown };
+          if (typeof v.contractId === "string" && typeof v.txHash === "string") setPendingContract({ contractId: v.contractId, txHash: v.txHash });
+        }
+        if (typeof saved.deposit === "string" && /^[0-9a-f]{64}$/i.test(saved.deposit)) setPendingDepositHash(saved.deposit);
+        if (typeof saved.settlement === "string" && /^[0-9a-f]{64}$/i.test(saved.settlement)) setPendingSettlementHash(saved.settlement);
+        if (typeof saved.cancel === "string" && /^[0-9a-f]{64}$/i.test(saved.cancel)) setPendingCancelHash(saved.cancel);
+        if (typeof saved.emergencyRefund === "string" && /^[0-9a-f]{64}$/i.test(saved.emergencyRefund)) setPendingEmergencyRefundHash(saved.emergencyRefund);
+      }).catch(() => undefined);
+  }, [pendingStorageKey, address, id]);
 
   const refresh = useCallback(async () => {
     const response = await fetch(detailUrl, { cache: "no-store" });
@@ -468,6 +483,20 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     } finally { setBusy(""); }
   }
 
+  async function removeMember(member: Member) {
+    const self = currentUser?.id === member.user_id;
+    if (!window.confirm(self ? "Leave this group? Your place will be freed. You have not deposited yet." : "Remove this pending member? Their place will be freed.")) return;
+    setBusy("remove-" + member.id); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/commitments/" + id + "/members", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: member.user_id }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not update membership.");
+      setMessage(self ? "You left the group." : "Pending member removed.");
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update membership."); }
+    finally { setBusy(""); }
+  }
+
   async function copyInvite() {
     if (!item) return;
     if (item.visibility === "invite_only") { setMessage("This is a private group. Create personal links in the invitation section below."); return; }
@@ -544,7 +573,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         </aside>
       </div>
       {isCreator && item.visibility === "invite_only" && !settled && <InviteManager commitmentId={id} />}
-      <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt </a>}</div>)}</section>
+      <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt </a>}{member.deposit_status==="pending"&&member.role!=="organizer"&&!settled&&(currentUser?.id===member.user_id||isCreator)&&<button type="button" disabled={busy==="remove-"+member.id} onClick={()=>removeMember(member)}>{busy==="remove-"+member.id?"Removing…":currentUser?.id===member.user_id?"Leave group":"Remove"}</button>}</div>)}</section>
       {payouts.length>0&&<section className="payout-summary"><span className="micro-label">YOUR SETTLEMENT</span><h2>{myPayoutTotal.toFixed(2)} USDC received</h2>{payouts.map((payout,index)=><div className="detail-info-row" key={index}><span>{payout.payout_type==="refund"?"Deposit refunded":payout.payout_type==="deposit_return"?"Deposit returned":"Reward share"}</span><b>{Number(payout.amount).toFixed(2)} USDC</b></div>)}</section>}
       {checkins.length===0&&checkinSummary.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2><p className="muted-note">{checkinSummary.length} check-in{checkinSummary.length===1?"":"s"} so far. Evidence links are visible to deposited members.</p>{checkinSummary.slice(0,12).map((c,i)=><article className="evidence-card" key={i}><div className="evidence-card-head"><div><b>{c.display_name}</b><small>{c.checkin_date}{c.verification_status==="github_verified"?" · GitHub-verified":" · peer review"}</small></div></div></article>)}</section>}
       {checkins.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2>{checkins.map(checkin=><article className="evidence-card" key={checkin.id}><div className="evidence-card-head"><div><b>{checkin.display_name}</b><small>{checkin.checkin_date} · code {checkin.proof_code}</small></div></div><p>{checkin.note}</p><a href={checkin.evidence_url} target="_blank" rel="noreferrer">Open daily proof </a></article>)}</section>}

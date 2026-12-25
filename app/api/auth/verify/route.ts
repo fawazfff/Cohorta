@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     );
     if (!challenges.length) return NextResponse.json({ error: "This verification request expired. Connect your wallet again." }, { status: 401 });
     const nonce = String(challenges[0].nonce);
-    if (!verifyWalletChallenge(address, nonce, signedXdr)) {
+    if (!verifyWalletChallenge(address, nonce, signedXdr, request.nextUrl.origin)) {
       return NextResponse.json({ error: "Wallet signature could not be verified." }, { status: 401 });
     }
 

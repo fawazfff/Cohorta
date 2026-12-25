@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/demo" },
   title: "Judge demo, about 15 minutes | Cohorta",
   description: "Run the full Cohorta flow on Stellar Testnet in about 15 minutes with two wallets: create, invite, deposit test USDC, check in, vote, settle.",
 };
