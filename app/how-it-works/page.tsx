@@ -26,7 +26,7 @@ export default function HowItWorks() {
         <article><span>04</span><h2>Submit proof and vote</h2><p>Every deposited member submits evidence by the deadline. Other deposited members each get one vote. Every eligible peer can vote until review closes, and approvals must outnumber rejections among votes cast. Nobody can vote on their own work. A rejected submission can be appealed once.</p></article>
         <article><span>05</span><h2>Share the pool</h2><p>After the review window, any deposited member can trigger settlement. The contract works out who passed, returns their deposits and splits failed members&apos; deposits equally among them. If a submitted result gets zero votes, only that member is refunded.</p></article>
       </div>
-      <div className="truth-strip"><strong>Stellar Testnet only.</strong><span>Wallet signatures, deposits and payouts are real Testnet transactions, but test tokens have no real-world value. Cohorta is not audited and must not be used with mainnet funds.</span></div>
+      <div className="truth-strip"><strong>Testnet or Mainnet, chosen at entry.</strong><span>Testnet tokens have no real-world value. Mainnet deposits are real USDC; creation is gated until the contract is externally audited.</span></div>
       <div className="home-cta"><div><span className="eyebrow">READY TO START?</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/start">Start a commitment </Link></div>
     </main>
   );

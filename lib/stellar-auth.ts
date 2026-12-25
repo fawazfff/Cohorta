@@ -4,7 +4,7 @@ import {
   Transaction, TransactionBuilder, StrKey,
 } from "@stellar/stellar-sdk";
 
-const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+import { networkConfig, type CohortNetwork } from "./networks.ts";
 const CHALLENGE_KEY = "cohorta-auth";
 // Stellar manageData values are limited to 64 bytes.
 const MAX_DATA_VALUE_BYTES = 64;
@@ -66,10 +66,11 @@ export function buildWalletChallengeTransaction(
   nonce: string,
   origin: string,
   sequence = "0",
+  network: CohortNetwork = "testnet",
 ): string {
   const transaction = new TransactionBuilder(new Account(address, sequence), {
     fee: BASE_FEE,
-    networkPassphrase: Networks.TESTNET,
+    networkPassphrase: networkConfig(network).passphrase,
   })
     .addMemo(Memo.text(challengeMemo(nonce)))
     .addOperation(Operation.manageData({
@@ -85,16 +86,17 @@ export async function makeWalletChallenge(
   address: string,
   nonce: string,
   origin: string,
+  network: CohortNetwork = "testnet",
 ): Promise<string> {
   let sequence = "0";
   try {
-    const account = await horizon.loadAccount(address);
+    const account = await new Horizon.Server(networkConfig(network).horizonUrl).loadAccount(address);
     sequence = account.sequenceNumber();
   } catch (error) {
     const status = (error as { response?: { status?: number } })?.response?.status;
     if (status !== 404) throw error;
   }
-  return buildWalletChallengeTransaction(address, nonce, origin, sequence);
+  return buildWalletChallengeTransaction(address, nonce, origin, sequence, network);
 }
 
 function bytesToText(value: unknown): string {
@@ -117,7 +119,15 @@ export function verifyWalletChallenge(
     return false;
   }
   try {
-    const transaction = TransactionBuilder.fromXDR(signedXdr, Networks.TESTNET) as Transaction;
+    let transaction: Transaction | null = null;
+    for (const passphrase of [Networks.TESTNET, Networks.PUBLIC]) {
+      try {
+        const candidate = TransactionBuilder.fromXDR(signedXdr, passphrase) as Transaction;
+        const key0 = Keypair.fromPublicKey(address);
+        if (candidate.signatures.length === 1 && key0.verify(candidate.hash(), candidate.signatures[0].signature.toBytes())) { transaction = candidate; break; }
+      } catch { /* try next network */ }
+    }
+    if (!transaction) return false;
     if (!(transaction instanceof Transaction)) return false;
     if (transaction.source !== address || transaction.signatures.length !== 1) return false;
     if (transaction.timeBounds?.maxTime && Number(transaction.timeBounds.maxTime) < Date.now() / 1000) return false;

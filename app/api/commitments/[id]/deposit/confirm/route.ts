@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 import { hasContractEvent } from "@/lib/stellar-events";
 
 export const runtime = "nodejs";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT c.contract_id, m.id::text AS member_id, m.deposit_status, m.deposit_tx_hash FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid LIMIT 1",
+      "SELECT c.network, c.contract_id, m.id::text AS member_id, m.deposit_status, m.deposit_tx_hash FROM commitments c JOIN commitment_members m ON m.commitment_id = c.id WHERE c.id = $1::uuid AND m.user_id = $2::uuid LIMIT 1",
       [id, user.id],
     );
     const item = rows[0];
@@ -37,10 +37,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "A different deposit is already recorded for this member." }, { status: 409 });
     }
 
-    const server = new rpc.Server(RPC_URL);
+    const cfg = networkConfig(rows[0].network); const server = new rpc.Server(cfg.rpcUrl);
     const transaction = await server.getTransaction(txHash);
     if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
-      return NextResponse.json({ error: "The deposit transaction is not confirmed on Testnet." }, { status: 409 });
+      return NextResponse.json({ error: "The deposit transaction is not confirmed on the group network." }, { status: 409 });
     }
     if (!hasContractEvent(transaction, item.contract_id, "escrow_deposited", [user.wallet_address])) {
       return NextResponse.json({ error: "This transaction does not contain a deposit event for your wallet from this escrow contract." }, { status: 400 });
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       item.contract_id,
       "is_deposited",
       { participant: new Address(user.wallet_address) },
-      Networks.TESTNET,
+      cfg.passphrase,
     );
     if (depositState.result !== true) {
       return NextResponse.json({ error: "The escrow contract does not show a confirmed deposit for this wallet." }, { status: 400 });
@@ -72,8 +72,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     await sql.query(
-      "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) VALUES ($1::uuid, $2::uuid, 'deposit.confirmed', '{\"network\":\"stellar-testnet\"}'::jsonb, $3)",
-      [id, user.id, txHash],
+      "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details, tx_hash) VALUES ($1::uuid, $2::uuid, 'deposit.confirmed', jsonb_build_object('network', $4::text), $3)",
+      [id, user.id, txHash, cfg.dbValue],
     );
     return NextResponse.json({ ok: true, txHash });
   } catch (error) {

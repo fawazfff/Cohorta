@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
 
 export const runtime = "nodejs";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT creator_id::text, deadline, deposit_amount::text, token_contract, min_participants, max_participants, review_period_secs, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1",
+      "SELECT creator_id::text, network, deadline, deposit_amount::text, token_contract, min_participants, max_participants, review_period_secs, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1",
       [id],
     );
     const commitment = rows[0];
@@ -45,10 +45,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const duplicate = await sql.query("SELECT id::text FROM commitments WHERE contract_id = $1 AND id <> $2::uuid LIMIT 1", [contractId, id]);
     if (duplicate.length) return NextResponse.json({ error: "This escrow contract is already attached to another commitment." }, { status: 409 });
-    const server = new rpc.Server(RPC_URL);
+    const cfg = networkConfig(commitment.network); const server = new rpc.Server(cfg.rpcUrl);
     const transaction = await server.getTransaction(txHash);
     if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
-      return NextResponse.json({ error: "The deployment transaction is not confirmed on Testnet." }, { status: 409 });
+      return NextResponse.json({ error: "The deployment transaction is not confirmed on the group network." }, { status: 409 });
     }
     let deployedContractId = "";
     try {
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "This contract does not match the verified Cohorta escrow build." }, { status: 400 });
     }
 
-    const configResponse = await server.queryContract(contractId, "config_summary", {}, Networks.TESTNET);
+    const configResponse = await server.queryContract(contractId, "config_summary", {}, cfg.passphrase);
     const config = configResponse.result as unknown[];
     const expectedDeposit = BigInt(Math.round(Number(commitment.deposit_amount) * 10_000_000));
     const expectedDeadline = BigInt(Math.floor(new Date(commitment.deadline).getTime() / 1000));

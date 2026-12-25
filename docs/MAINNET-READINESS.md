@@ -1,7 +1,28 @@
 # Cohorta mainnet readiness
 
-Cohorta is Testnet-only. Do not deploy this code with real funds until every
-item below is complete.
+Cohorta has an entry gate: users choose Stellar Testnet or Mainnet before
+entering, the choice persists, and the whole app (Explore lists, wallet
+signing, Horizon/RPC, USDC asset, explorer links, server verification) is
+scoped to that network. Testnet and Mainnet groups never mix; the seeded
+demo cohort stays on Testnet.
+
+Mainnet group creation is gated OFF by default
+(`COHORTA_MAINNET_ENABLED` + `NEXT_PUBLIC_COHORTA_MAINNET_ENABLED`) because
+the escrow contract is not externally audited. Selecting Mainnet shows a
+real-money warning and an honest not-open-yet message. Do not flip the
+flags with real funds until every item below is complete.
+
+## Who pays on Mainnet
+
+- The organiser deploys their own group escrow from their own wallet and
+  pays the deploy/upload fee in real XLM (Soroban resource fees; typically
+  a small fraction of an XLM to a few XLM depending on network pricing,
+  plus account reserve for the contract). Cohorta/Fawaz pays nothing per
+  group and holds no user funds.
+- Each member needs real USDC for the deposit, a USDC trustline (0.5 XLM
+  reserve), and a little XLM for deposit/vote/settle transaction fees.
+- A shared factory contract would change this: whoever deploys the
+  factory pays that one-time mainnet deploy fee in real XLM.
 
 ## Required before real money
 

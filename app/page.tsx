@@ -7,9 +7,9 @@ export default function Home() {
     <CohortaNav />
     <section className="hero shell" id="top">
       <div className="hero-copy">
-        <span className="eyebrow">GROUP COMMITMENTS ON STELLAR TESTNET.</span>
+        <span className="eyebrow">GROUP COMMITMENTS ON STELLAR. TESTNET OR MAINNET, YOUR CHOICE.</span>
         <h1>Commit together.<br/><em>Follow through.</em></h1>
-        <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Deploy a Testnet escrow for your group and settle the result on Stellar.</p>
+        <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Deploy an escrow for your group on your chosen network and settle the result on Stellar.</p>
         <div className="hero-action-row">
           <Link className="primary-button" href="/start">Start a commitment <span></span></Link>
           <Link className="ghost-button" href="/how-it-works">See how it works</Link><Link className="ghost-button" href="/demo">Try the judge demo (about 20 minutes)</Link>
@@ -46,7 +46,7 @@ export default function Home() {
           <Link href="/how-it-works">Deposits returned to successful members <b></b></Link>
         </div>
       </section>
-      <div className="truth-strip"><strong>Testnet only:</strong><span>Deposits open after the minimum group size joins and the organiser registers wallets on the Soroban escrow. Do not send real funds.</span></div>
+      <div className="truth-strip"><strong>Choose at entry:</strong><span>Testnet uses free test USDC. Mainnet is real USDC and real XLM fees, gated until external audit. Groups never mix across networks.</span></div>
       <div className="home-cta"><div><span className="eyebrow">START WITH YOUR PEOPLE</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/explore">Explore groups <span></span></Link></div>
     </div></section>
     <footer className="footer shell">

@@ -221,3 +221,15 @@ ALTER TABLE commitments ADD COLUMN IF NOT EXISTS min_participants INTEGER NOT NU
 ALTER TABLE commitments ADD COLUMN IF NOT EXISTS contract_id TEXT;
 ALTER TABLE commitments ADD COLUMN IF NOT EXISTS invite_code TEXT DEFAULT encode(gen_random_bytes(12),'hex');
 ALTER TABLE commitment_members ADD COLUMN IF NOT EXISTS deposit_tx_hash TEXT;
+
+-- Network scoping: every commitment lives on exactly one network.
+-- Existing rows are testnet (seeded demo stays testnet).
+ALTER TABLE commitments ALTER COLUMN network SET DEFAULT 'stellar-testnet';
+DO $$
+BEGIN
+  ALTER TABLE commitments DROP CONSTRAINT IF EXISTS commitments_network_check;
+  ALTER TABLE commitments ADD CONSTRAINT commitments_network_check
+    CHECK (network IN ('stellar-testnet','stellar-mainnet'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+CREATE INDEX IF NOT EXISTS commitments_network_status_idx ON commitments(network, status, deadline);

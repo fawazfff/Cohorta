@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { notifyCommitmentMembers } from "@/lib/notifications";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 import { hasContractEvent } from "@/lib/stellar-events";
 
 export const runtime = "nodejs";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 const USDC_UNITS = BigInt(10_000_000);
 
 function toUsdcUnits(value: string): bigint {
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT c.id::text, c.creator_id::text, creator.wallet_address AS creator_wallet_address, c.contract_id, c.deposit_amount::text, c.min_participants, c.settlement_tx_hash FROM commitments c JOIN users creator ON creator.id = c.creator_id WHERE c.id = $1::uuid LIMIT 1",
+      "SELECT c.id::text, c.creator_id::text, creator.wallet_address AS creator_wallet_address, c.contract_id, c.network, c.deposit_amount::text, c.min_participants, c.settlement_tx_hash FROM commitments c JOIN users creator ON creator.id = c.creator_id WHERE c.id = $1::uuid LIMIT 1",
       [id],
     );
     const commitment = rows[0];
@@ -61,18 +61,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
     }
 
-    const server = new rpc.Server(RPC_URL);
+    const cfg = networkConfig(commitment.network); const server = new rpc.Server(cfg.rpcUrl);
     const transaction = await server.getTransaction(txHash);
     if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
-      return NextResponse.json({ error: "The settlement transaction is not confirmed on Testnet." }, { status: 409 });
+      return NextResponse.json({ error: "The settlement transaction is not confirmed on the group network." }, { status: 409 });
     }
-    const summary = await server.queryContract(commitment.contract_id, "summary", {}, Networks.TESTNET);
+    const summary = await server.queryContract(commitment.contract_id, "summary", {}, cfg.passphrase);
     const values = summary.result as unknown[];
     if (!Array.isArray(values) || values.length !== 4 || values[2] !== true) {
       return NextResponse.json({ error: "The escrow contract has not recorded a completed settlement." }, { status: 400 });
     }
 
-    const settlementState = await server.queryContract(commitment.contract_id, "settlement_summary", {}, Networks.TESTNET);
+    const settlementState = await server.queryContract(commitment.contract_id, "settlement_summary", {}, cfg.passphrase);
     const state = settlementState.result as [boolean, unknown[]];
     if (!Array.isArray(state) || state.length !== 2 || !Array.isArray(state[1])) {
       return NextResponse.json({ error: "Could not read the escrow settlement outcome." }, { status: 400 });
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         commitment.contract_id,
         "is_deposited",
         { participant: new Address(member.wallet_address) },
-        Networks.TESTNET,
+        cfg.passphrase,
       );
       if (depositState.result === true) {
         await sql.query(
@@ -126,7 +126,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const winners = onChainWinners.map(address => membersByWallet.get(address)).filter(Boolean) as typeof members;
     let onChainRefunded: string[] = [];
     try {
-      const refundedState = await server.queryContract(commitment.contract_id, "refunded_participants", {}, Networks.TESTNET);
+      const refundedState = await server.queryContract(commitment.contract_id, "refunded_participants", {}, cfg.passphrase);
       if (Array.isArray(refundedState.result)) onChainRefunded = refundedState.result.map(address => String(address));
     } catch {
       onChainRefunded = refunded ? members.map(member => String(member.wallet_address)) : [];

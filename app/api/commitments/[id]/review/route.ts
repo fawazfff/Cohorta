@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 import { hasContractEvent } from "@/lib/stellar-events";
 
 export const runtime = "nodejs";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT e.id::text, e.member_id::text, e.review_status, c.deadline, c.review_period_hours, c.review_period_secs, c.status, c.settlement_tx_hash, c.contract_id, submitter.user_id::text AS submitter_user_id, submitter_user.wallet_address AS submitter_wallet_address, reviewer.deposit_status AS reviewer_deposit_status, reviewer_user.wallet_address AS reviewer_wallet_address, (SELECT COUNT(*)::int FROM commitment_members x WHERE x.commitment_id = c.id AND x.deposit_status = 'confirmed') AS member_count FROM evidence_submissions e JOIN commitment_members submitter ON submitter.id = e.member_id JOIN users submitter_user ON submitter_user.id = submitter.user_id JOIN commitments c ON c.id = e.commitment_id JOIN commitment_members reviewer ON reviewer.commitment_id = c.id AND reviewer.user_id = $3::uuid JOIN users reviewer_user ON reviewer_user.id = reviewer.user_id WHERE e.id = $2::uuid AND c.id = $1::uuid LIMIT 1",
+      "SELECT e.id::text, e.member_id::text, e.review_status, c.deadline, c.review_period_hours, c.review_period_secs, c.status, c.settlement_tx_hash, c.contract_id, c.network, submitter.user_id::text AS submitter_user_id, submitter_user.wallet_address AS submitter_wallet_address, reviewer.deposit_status AS reviewer_deposit_status, reviewer_user.wallet_address AS reviewer_wallet_address, (SELECT COUNT(*)::int FROM commitment_members x WHERE x.commitment_id = c.id AND x.deposit_status = 'confirmed') AS member_count FROM evidence_submissions e JOIN commitment_members submitter ON submitter.id = e.member_id JOIN users submitter_user ON submitter_user.id = submitter.user_id JOIN commitments c ON c.id = e.commitment_id JOIN commitment_members reviewer ON reviewer.commitment_id = c.id AND reviewer.user_id = $3::uuid JOIN users reviewer_user ON reviewer_user.id = reviewer.user_id WHERE e.id = $2::uuid AND c.id = $1::uuid LIMIT 1",
       [id, submissionId, user.id],
     );
     const item = rows[0];
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "A confirmed on-chain vote is required." }, { status: 400 });
     }
 
-    const server = new rpc.Server(RPC_URL);
+    const cfg = networkConfig(item.network); const server = new rpc.Server(cfg.rpcUrl);
     const transaction = await server.getTransaction(txHash);
     if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {
       return NextResponse.json({ error: "The vote transaction is not confirmed on Stellar Testnet." }, { status: 409 });
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const vote = await server.queryContract(item.contract_id, "vote_record", {
       participant: new Address(String(item.submitter_wallet_address)),
       reviewer: new Address(String(item.reviewer_wallet_address)),
-    }, Networks.TESTNET);
+    }, cfg.passphrase);
     const record = vote.result as unknown[];
     if (!Array.isArray(record) || record.length !== 2 || record[0] !== true || record[1] !== (decision === "approve")) {
       return NextResponse.json({ error: "The on-chain vote does not match your selected decision." }, { status: 409 });

@@ -24,8 +24,12 @@ const connectOrigins = [
     [
       "https://horizon-testnet.stellar.org",
       "https://soroban-testnet.stellar.org",
+      "https://horizon.stellar.org",
+      "https://soroban-rpc.mainnet.stellar.gateway.fm",
       envOrigin(process.env.NEXT_PUBLIC_STELLAR_HORIZON_URL),
       envOrigin(process.env.NEXT_PUBLIC_STELLAR_RPC_URL),
+      envOrigin(process.env.NEXT_PUBLIC_STELLAR_MAINNET_HORIZON_URL),
+      envOrigin(process.env.NEXT_PUBLIC_STELLAR_MAINNET_RPC_URL),
       envOrigin(process.env.AWS_ENDPOINT_URL_S3),
     ].filter((origin): origin is string => Boolean(origin)),
   ),
