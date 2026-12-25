@@ -4,19 +4,21 @@ import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
-import { mainnetEnabled, MAINNET_GATE_MESSAGE, networkConfig, parseNetwork } from "@/lib/networks";
+import { mainnetCreationEnabled, MAINNET_GATE_MESSAGE, networkConfig, parseNetwork, parseNetworkParam } from "@/lib/networks";
 
 export async function GET(request: NextRequest) {
   try {
     const scope = request.nextUrl.searchParams.get("scope");
-    const networkFilter = networkConfig(request.nextUrl.searchParams.get("network")).dbValue;
+    const parsedNetwork = parseNetworkParam(request.nextUrl.searchParams.get("network"));
+    if (parsedNetwork === null) return NextResponse.json({ error: "Unknown network. Use network=testnet or network=mainnet." }, { status: 400 });
+    const networkFilter = networkConfig(parsedNetwork).dbValue;
     const user = scope === "mine" ? await getSessionUser(request) : null;
     if (scope === "mine" && !user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
     const sql = getDb();
     await sql.query("UPDATE commitments SET status = 'review', updated_at = now() WHERE status IN ('open', 'locked') AND deadline <= now() AND settlement_tx_hash IS NULL");
     const query = scope === "mine"
-      ? "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.status, CASE WHEN c.creator_id = $1::uuid AND c.visibility = 'link' THEN c.invite_code ELSE NULL END AS invite_code, c.template, c.duration_days, c.grace_days, c.daily_checkins, c.is_demo, c.review_period_secs, c.network, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $1::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE EXISTS (SELECT 1 FROM commitment_members mine WHERE mine.commitment_id = c.id AND mine.user_id = $1::uuid) GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100"
-      : "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.status, NULL AS invite_code, c.template, c.duration_days, c.grace_days, c.daily_checkins, c.is_demo, c.review_period_secs, c.network, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, false AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.network = $1 AND c.visibility = 'public' AND c.status IN ('open', 'locked', 'review') AND c.deadline > now() AND c.id <> '9fd9c1fc-f955-4c86-b716-df84fdce15f3'::uuid /* retired duplicate seed, canonical demo is 94a0669a */ GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100";
+      ? "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.status, CASE WHEN c.creator_id = $1::uuid AND c.visibility = 'link' THEN c.invite_code ELSE NULL END AS invite_code, c.template, c.duration_days, c.grace_days, c.daily_checkins, (c.is_demo OR c.id IN ('94a0669a-c5eb-461f-8aab-f4cdd953c3b2'::uuid, '9fd9c1fc-f955-4c86-b716-df84fdce15f3'::uuid)) AS is_demo, c.review_period_secs, c.network, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, BOOL_OR(m.user_id = $1::uuid) AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE EXISTS (SELECT 1 FROM commitment_members mine WHERE mine.commitment_id = c.id AND mine.user_id = $1::uuid) GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100"
+      : "SELECT c.id::text, c.title, c.description, c.deadline, c.deposit_amount::text, c.max_participants, c.min_participants, c.visibility, c.verification_method, c.status, NULL AS invite_code, c.template, c.duration_days, c.grace_days, c.daily_checkins, (c.is_demo OR c.id IN ('94a0669a-c5eb-461f-8aab-f4cdd953c3b2'::uuid, '9fd9c1fc-f955-4c86-b716-df84fdce15f3'::uuid)) AS is_demo, c.review_period_secs, c.network, c.created_at, COUNT(m.id)::int AS member_count, COUNT(m.id) FILTER (WHERE m.deposit_status = 'confirmed')::int AS funded_count, false AS joined FROM commitments c LEFT JOIN commitment_members m ON m.commitment_id = c.id WHERE c.network = $1 AND c.visibility = 'public' AND c.status IN ('open', 'locked', 'review') AND c.deadline > now() AND c.id <> '9fd9c1fc-f955-4c86-b716-df84fdce15f3'::uuid /* retired duplicate seed excluded from Explore, canonical demo kept */ GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100";
     const rows = await sql.query(query, scope === "mine" ? [user!.id] : [networkFilter]);
     return NextResponse.json({ commitments: rows });
   } catch (error) {
@@ -46,7 +48,7 @@ export async function POST(request: NextRequest) {
     const template = ["custom", "build_in_public", "study_logbook", "fitness", "demo"].includes(body.template) ? body.template : "custom";
     const isDemo = template === "demo";
     const network = isDemo ? "testnet" : parseNetwork(body.network);
-    if (network === "mainnet" && !mainnetEnabled()) {
+    if (network === "mainnet" && !mainnetCreationEnabled()) {
       return NextResponse.json({ error: MAINNET_GATE_MESSAGE }, { status: 403 });
     }
     const cfg = networkConfig(network);

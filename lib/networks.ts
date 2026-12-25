@@ -47,6 +47,26 @@ export function parseNetwork(value: unknown): CohortNetwork {
   return value === "mainnet" || value === "stellar-mainnet" ? "mainnet" : "testnet";
 }
 
+/** Strict parse for API query params: missing means testnet default,
+ *  a present-but-unknown value is invalid (null) so routes can 400
+ *  instead of silently serving testnet data. */
+export function parseNetworkParam(value: string | null): CohortNetwork | null {
+  if (value === null || value === "") return "testnet";
+  if (value === "testnet" || value === "stellar-testnet") return "testnet";
+  if (value === "mainnet" || value === "stellar-mainnet") return "mainnet";
+  return null;
+}
+
+/** Seeded demo cohorts. The canonical demo and its retired duplicate
+ *  were seeded before is_demo existed, so their DB flag is false.
+ *  Identify them in code so they are always labelled demo; no data
+ *  is deleted and the canonical cohort keeps working. */
+export const CANONICAL_DEMO_ID = "94a0669a-c5eb-461f-8aab-f4cdd953c3b2";
+export const RETIRED_DEMO_ID = "9fd9c1fc-f955-4c86-b716-df84fdce15f3";
+export function isSeededDemoId(id: string): boolean {
+  return id === CANONICAL_DEMO_ID || id === RETIRED_DEMO_ID;
+}
+
 export function networkFromDb(value: unknown): CohortNetwork {
   return parseNetwork(value);
 }
@@ -63,11 +83,15 @@ export function networkConfig(network: CohortNetwork | string | null | undefined
  * Nobody deploys or spends anything by flipping the flag alone: each
  * organiser still deploys their own escrow from their own wallet.
  */
+/** UI display only: what the client bundle can see. */
 export function mainnetEnabled(): boolean {
-  return (
-    process.env.COHORTA_MAINNET_ENABLED === "true" ||
-    process.env.NEXT_PUBLIC_COHORTA_MAINNET_ENABLED === "true"
-  );
+  return process.env.NEXT_PUBLIC_COHORTA_MAINNET_ENABLED === "true";
+}
+
+/** Server-side creation gate: requires the server flag specifically.
+ *  A public/client flag alone must never open real-money creation. */
+export function mainnetCreationEnabled(): boolean {
+  return process.env.COHORTA_MAINNET_ENABLED === "true";
 }
 
 export const MAINNET_GATE_MESSAGE =

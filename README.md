@@ -2,16 +2,16 @@
 
 **Commit together. Show up. Earn together.**
 
-Group accountability escrow on Stellar Testnet. A small group agrees on a goal, everyone deposits the same test USDC into a Soroban escrow, members check in daily with proof, peers vote on completion, and the contract returns deposits to people who showed up and splits forfeits among them. The organiser cannot pick the winners.
+Group accountability escrow on Stellar. Choose Testnet or Mainnet at entry; the working demo runs on Testnet with test USDC, and Mainnet group creation is gated until the contract is externally audited, so no real funds are taken yet. A small group agrees on a goal, everyone deposits the same USDC into a Soroban escrow, members check in daily with proof, peers vote on completion, and the contract returns deposits to people who showed up and splits forfeits among them. The organiser cannot pick the winners.
 
 [![Live app](https://img.shields.io/badge/live-cohorta--brown.vercel.app-black)](https://cohorta-brown.vercel.app)
 [![CI](https://github.com/fawazfff/Cohorta/actions/workflows/ci.yml/badge.svg)](https://github.com/fawazfff/Cohorta/actions/workflows/ci.yml)
-![Stellar Testnet](https://img.shields.io/badge/Stellar-Testnet-orange)
+![Stellar](https://img.shields.io/badge/Stellar-Testnet_demo_%7C_Mainnet_gated-orange)
 ![Soroban](https://img.shields.io/badge/Soroban-escrow-yellow)
 
 ![Cohorta home page on the live Testnet app: Commit together. Follow through.](docs/images/home.svg)
 
-*Live app home page, captured 25 Dec 2026. Testnet only, test tokens have no real value.*
+*Live app home page, captured 25 Dec 2026. Demo shown on Testnet; test tokens have no real value. Mainnet creation is gated until audit.*
 
 ## Demo flow (25 seconds)
 
@@ -95,11 +95,11 @@ Built for Stellar Hacks: Full Orbit (submissions 14–29 Dec 2026). Testnet is t
 
 ## Current limits
 
-- The app is Testnet-only. Each commitment must have its own escrow contract deployed and verified before members can deposit.
+- Testnet is the working demo network. Mainnet can be chosen at entry and all plumbing is network-scoped, but Mainnet group creation is gated off until external audit, so no real-money deposits are accepted yet and no operator funds are spent. Each commitment must have its own escrow contract deployed and verified before members can deposit.
 - The contract has not been externally audited. People still judge human completion, but their votes are recorded on-chain and the contract calculates the payout recipients.
 - A submitted completion with zero votes refunds only that member. Refusing to review cannot force a whole-group refund, and the group cannot steal an unreviewed stake. A member who never submits is unsuccessful; their stake can be shared by approved members. If nobody passes, the group is refunded.
 
-**Do not send real funds or send test USDC to a personal wallet address.** This is a Testnet project. Testnet assets have no real-world value.
+**Do not send real funds while Mainnet creation is gated, and do not send test USDC to a personal wallet address.** The live demo is Testnet; testnet assets have no real-world value.
 
 ## Stack
 
