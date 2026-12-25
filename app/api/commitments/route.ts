@@ -45,11 +45,12 @@ export async function POST(request: NextRequest) {
     const durationDays = Number(body.durationDays ?? (isDemo ? 1 : 7));
     const graceDays = Number(body.graceDays ?? 1);
     const dailyCheckins = body.dailyCheckins !== false;
-    const reviewPeriodSecs = isDemo ? 300 : Math.min(604800, Math.max(3600, Number(body.reviewPeriodSecs ?? 86400)));
+    const reviewPeriodRaw = Number(body.reviewPeriodSecs ?? 86400);
+    const reviewPeriodSecs = isDemo ? 300 : Math.min(604800, Math.max(3600, Number.isInteger(reviewPeriodRaw) ? reviewPeriodRaw : 86400));
 
     if (title.length < 4 || title.length > 80) return NextResponse.json({ error: "Title must be between 4 and 80 characters." }, { status: 400 });
     if (description.length < 8 || description.length > 800) return NextResponse.json({ error: "Description must be between 8 and 800 characters." }, { status: 400 });
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) return NextResponse.json({ error: "Deposit must be between 0 and 1,000 test USDC." }, { status: 400 });
+    if (!Number.isFinite(amount) || amount < 0.0000001 || amount > 1000) return NextResponse.json({ error: "Deposit must be between 0 and 1,000 test USDC." }, { status: 400 });
     if (!Number.isInteger(maxParticipants) || maxParticipants < 2 || maxParticipants > 20) return NextResponse.json({ error: "Group size must be between 2 and 20 people." }, { status: 400 });
     if (!Number.isInteger(minParticipants) || minParticipants < 2 || minParticipants > maxParticipants) return NextResponse.json({ error: "Minimum group size must be at least 2 and no higher than the group cap." }, { status: 400 });
     if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90) return NextResponse.json({ error: "Duration must be between 1 and 90 days." }, { status: 400 });
@@ -59,6 +60,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: isDemo ? "Demo deadline must be at least five minutes from now." : "Choose a deadline at least one hour from now and within 90 days." }, { status: 400 });
     }
 
+    if (dailyCheckins && !isDemo) {
+      const required = durationDays - graceDays;
+      const daysAvailable = Math.ceil((deadline.getTime() - Date.now()) / 86400000);
+      if (daysAvailable < required) return NextResponse.json({ error: `This plan needs ${required} daily check-ins but the deadline only leaves ${daysAvailable} day(s). Move the deadline or reduce duration/grace.` }, { status: 400 });
+    }
     const tokenContract = process.env.STELLAR_TESTNET_USDC_CONTRACT || USDC_TESTNET_CONTRACT;
     // Create the commitment, organiser membership and audit event in one SQL
     // statement so an interrupted request cannot leave a half-created group.

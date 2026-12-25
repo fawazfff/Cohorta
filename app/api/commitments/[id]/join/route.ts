@@ -16,7 +16,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const { id } = await context.params;
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
-    const inviteCode = typeof body.inviteCode === "string" ? body.inviteCode.trim() : "";
+    const inviteCode = typeof body.inviteCode === "string" ? body.inviteCode.trim().toLowerCase() : "";
     const sql = getDb();
 
     const rows = await sql.query(
@@ -32,10 +32,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     if (existing.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: "pending" });
 
-    if (commitment.visibility === "invite_only" && !/^[a-f0-9]{32}$/i.test(inviteCode)) {
+    if (commitment.visibility === "invite_only" && !/^[a-f0-9]{24}$|^[a-f0-9]{32}$/i.test(inviteCode)) {
       return NextResponse.json({ error: "This private commitment needs your personal invitation link." }, { status: 403 });
     }
-    if (commitment.visibility === "link" && !/^[a-f0-9]{32}$/i.test(inviteCode)) {
+    if (commitment.visibility === "link" && !/^[a-f0-9]{24}$|^[a-f0-9]{32}$/i.test(inviteCode)) {
       return NextResponse.json({ error: "This link-only group needs its invitation link." }, { status: 403 });
     }
 

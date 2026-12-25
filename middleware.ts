@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export function middleware(request: NextRequest) {
-  if (request.method !== "POST") return NextResponse.next();
+  if (!["POST","PUT","PATCH","DELETE"].includes(request.method)) return NextResponse.next();
 
   const origin = request.headers.get("origin");
   const expectedOrigin = request.nextUrl.origin;

@@ -23,6 +23,7 @@ type Evidence = {
 };
 type CurrentUser = { id: string; address: string };
 type Checkin = { id: string; member_id: string; checkin_date: string; proof_code: string; evidence_url: string; note: string | null; display_name: string };
+type CheckinSummary = { checkin_date: string; verification_status: string | null; display_name: string };
 type Payout = { payout_type: string; amount: string; status: string };
 
 export default function CommitmentDetailClient({ id, inviteCode }: { id: string; inviteCode?: string }) {
@@ -31,6 +32,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [members, setMembers] = useState<Member[]>([]);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [checkins, setCheckins] = useState<Checkin[]>([]);
+  const [checkinSummary, setCheckinSummary] = useState<CheckinSummary[]>([]);
   const [todayProofCode, setTodayProofCode] = useState<string | null>(null);
   const [checkinUrl, setCheckinUrl] = useState("");
   const [checkinNote, setCheckinNote] = useState("");
@@ -101,7 +103,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     setItem(data.commitment);
     setMembers(data.members ?? []);
     setEvidence(data.evidence ?? []);
-    setCheckins(data.checkins ?? []);
+    setCheckins(data.checkins ?? []); setCheckinSummary(data.checkinSummary ?? []);
     setTodayProofCode(data.todayProofCode ?? null);
     setPayouts(data.payouts ?? []);
     setRegistered(data.registrationStatus === true);
@@ -120,7 +122,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         setItem(data.commitment);
         setMembers(data.members ?? []);
         setEvidence(data.evidence ?? []);
-        setCheckins(data.checkins ?? []);
+        setCheckins(data.checkins ?? []); setCheckinSummary(data.checkinSummary ?? []);
         setTodayProofCode(data.todayProofCode ?? null);
         setPayouts(data.payouts ?? []);
         setRegistered(data.registrationStatus === true);
@@ -258,6 +260,9 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     try {
       const isAppeal = myMember?.completion_status === "rejected";
       if (!evidenceFile && !evidenceUrl.trim()) throw new Error("Add a file or an HTTPS evidence link.");
+      if (evidenceFile && evidenceUrl.trim()) throw new Error("Choose either a file or a link, not both. The file would be used and the link ignored.");
+      if (item?.daily_checkins && myCheckinCount < requiredCheckinCount) throw new Error(`You have ${myCheckinCount} of ${requiredCheckinCount} required daily check-ins. Evidence submitted now would be rejected, and its hash cannot be changed on-chain. Complete your check-ins first.`);
+      if (!window.confirm("Evidence is locked on-chain once you approve in your wallet and cannot be changed. Submit this evidence?")) { setBusy(""); return; }
       let payload: { evidenceUrl?: string; objectKey?: string; note: string; appeal?: boolean; completionTxHash?: string; evidenceHash?: string } = { evidenceUrl: evidenceUrl.trim(), note: evidenceNote, appeal: isAppeal };
       let evidenceHash = "";
       if (evidenceFile) {
@@ -499,7 +504,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <div className="detail-info-row"><span>Minimum group size</span><b>{item.min_participants} people</b></div>
           <div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString()}</b></div>
           <div className="detail-info-row"><span>Review period</span><b>{item.review_period_secs && item.review_period_secs < 3600 ? Math.round(item.review_period_secs / 60) + " minutes" : Math.round(Number(item.review_period_secs ?? item.review_period_hours * 3600) / 3600) + " hours"}</b></div>
-          <div className="detail-info-row"><span>Daily plan</span><b>{item.daily_checkins ? Number(item.duration_days ?? 7) + " days · " + Number(item.grace_days ?? 1) + " grace · " + dailySliceAmount.toFixed(2) + " USDC/day at risk" : "Final evidence only"}</b></div>
+          <div className="detail-info-row"><span>Daily plan</span><b>{item.daily_checkins ? Number(item.duration_days ?? 7) + " days · " + Number(item.grace_days ?? 1) + " grace · " + dailySliceAmount.toFixed(2) + " test USDC stake, all-or-nothing" : "Final evidence only"}</b></div>
           <div className="detail-info-row"><span>Visibility</span><b>{item.visibility === "public" ? "Public" : item.visibility === "link" ? "Link only" : "Invite only"}</b></div>
           <div className="detail-info-row"><span>Outcome example</span><b>If {Math.max(1, item.max_participants - 1)} of {item.max_participants} succeed, each gets {(Number(item.deposit_amount) + Number(item.deposit_amount) / Math.max(1, item.max_participants - 1)).toFixed(2)} USDC</b></div>
           <div className="detail-info-row"><span>Verification</span><b>{item.verification_method === "organizer" ? "Organiser approval" : "Evidence + peer review"}</b></div>
@@ -541,6 +546,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       {isCreator && item.visibility === "invite_only" && !settled && <InviteManager commitmentId={id} />}
       <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt </a>}</div>)}</section>
       {payouts.length>0&&<section className="payout-summary"><span className="micro-label">YOUR SETTLEMENT</span><h2>{myPayoutTotal.toFixed(2)} USDC received</h2>{payouts.map((payout,index)=><div className="detail-info-row" key={index}><span>{payout.payout_type==="refund"?"Deposit refunded":payout.payout_type==="deposit_return"?"Deposit returned":"Reward share"}</span><b>{Number(payout.amount).toFixed(2)} USDC</b></div>)}</section>}
+      {checkins.length===0&&checkinSummary.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2><p className="muted-note">{checkinSummary.length} check-in{checkinSummary.length===1?"":"s"} so far. Evidence links are visible to deposited members.</p>{checkinSummary.slice(0,12).map((c,i)=><article className="evidence-card" key={i}><div className="evidence-card-head"><div><b>{c.display_name}</b><small>{c.checkin_date}{c.verification_status==="github_verified"?" · GitHub-verified":" · peer review"}</small></div></div></article>)}</section>}
       {checkins.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2>{checkins.map(checkin=><article className="evidence-card" key={checkin.id}><div className="evidence-card-head"><div><b>{checkin.display_name}</b><small>{checkin.checkin_date} · code {checkin.proof_code}</small></div></div><p>{checkin.note}</p><a href={checkin.evidence_url} target="_blank" rel="noreferrer">Open daily proof </a></article>)}</section>}
       {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2><p className="review-policy">All {eligibleReviewers} eligible peers can vote until review closes. The majority of votes cast decides; zero votes refunds only that member. Votes are recorded on Stellar Testnet and cannot be changed.</p>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence </a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span><span>{entry.approvals + entry.rejections} / {eligibleReviewers} eligible votes cast</span></div>{reviewOpen&&canReview&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
       <p className="preview-disclaimer">Testnet only. Contract deployment, deposits and settlement are real Testnet transactions. Do not use mainnet funds.</p>

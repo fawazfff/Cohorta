@@ -43,6 +43,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "An escrow contract is already attached to this commitment." }, { status: 409 });
     }
 
+    const duplicate = await sql.query("SELECT id::text FROM commitments WHERE contract_id = $1 AND id <> $2::uuid LIMIT 1", [contractId, id]);
+    if (duplicate.length) return NextResponse.json({ error: "This escrow contract is already attached to another commitment." }, { status: 409 });
     const server = new rpc.Server(RPC_URL);
     const transaction = await server.getTransaction(txHash);
     if (transaction.status !== "SUCCESS" || transaction.txHash.toLowerCase() !== txHash) {

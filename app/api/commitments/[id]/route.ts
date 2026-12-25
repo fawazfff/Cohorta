@@ -45,14 +45,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     ) : [];
     let registrationStatus = false;
     let registeredCount = 0;
-    if (user && rows[0].joined && rows[0].contract_id) {
+    if (rows[0].contract_id) {
       try {
         const server = new rpc.Server(RPC_URL);
-        const [registration, count] = await Promise.all([
-          server.queryContract(rows[0].contract_id, "is_registered", { participant: new Address(user.wallet_address) }, Networks.TESTNET),
-          server.queryContract(rows[0].contract_id, "registered_count", {}, Networks.TESTNET),
-        ]);
-        registrationStatus = registration.result === true;
+        const count = await server.queryContract(rows[0].contract_id, "registered_count", {}, Networks.TESTNET);
+        if (user && rows[0].joined) {
+          const registration = await server.queryContract(rows[0].contract_id, "is_registered", { participant: new Address(user.wallet_address) }, Networks.TESTNET);
+          registrationStatus = registration.result === true;
+        }
         registeredCount = Number(count.result ?? 0);
       } catch {
         registrationStatus = false;
@@ -67,10 +67,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       "SELECT dc.id::text, dc.member_id::text, dc.checkin_date::text, dc.proof_code, dc.evidence_url, dc.note, dc.created_at, u.display_name FROM daily_checkins dc JOIN commitment_members m ON m.id = dc.member_id JOIN users u ON u.id = m.user_id WHERE dc.commitment_id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members viewer WHERE viewer.commitment_id = $1::uuid AND viewer.user_id = $2::uuid AND viewer.deposit_status IN ('confirmed', 'refunded', 'forfeited')) ORDER BY dc.checkin_date DESC, dc.created_at DESC LIMIT 200",
       [id, user.id],
     ) : [];
+    // Public groups show a check-in summary (date + verification only, no
+    // evidence links or notes) so visitors can see daily proof happening.
+    const checkinSummary = rows[0].visibility === "public" ? await getDb().query(
+      "SELECT dc.checkin_date::text, dc.verification_status, u.display_name FROM daily_checkins dc JOIN commitment_members m ON m.id = dc.member_id JOIN users u ON u.id = m.user_id WHERE dc.commitment_id = $1::uuid ORDER BY dc.checkin_date DESC, dc.created_at DESC LIMIT 90",
+      [id],
+    ).catch(() => []) : [];
     const myMember = user ? members.find((member: Record<string, unknown>) => member.user_id === user.id) : null;
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
     const todayProofCode = myMember ? dailyProofCode(id, myMember.id, today) : null;
-    return NextResponse.json({ commitment: rows[0], members, evidence, checkins, todayProofCode, payouts, registrationStatus, registeredCount, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
+    return NextResponse.json({ commitment: rows[0], members, evidence, checkins, checkinSummary, todayProofCode, payouts, registrationStatus, registeredCount, currentUser: user ? { id: user.id, address: user.wallet_address } : null });
   } catch (error) {
     console.error("commitment detail failed", error);
     return NextResponse.json({ error: "Could not load this commitment." }, { status: 503 });
