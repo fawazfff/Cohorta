@@ -22,9 +22,9 @@ async function publicGroups() {
 export default async function ExplorePage() {
   const groups = await publicGroups();
   return <>
-    <section className="form-page-intro" aria-label="Open groups summary">
+    <section className="ssr-summary" aria-label="Open groups summary">
       <span className="eyebrow">EXPLORE · STELLAR TESTNET</span>
-      <h2>Open groups.</h2>
+      <p><strong>Open groups.</strong></p>
       <p>Public commitments you can read before joining. Deposits are test USDC in escrow, peers vote on evidence, approved members split forfeits.</p>
       {groups.length > 0 && <ul>{groups.map(group => <li key={String(group.id)}><Link href={`/commitments/${group.id}`}>{String(group.title)}</Link>{" — "}{String(group.member_count)}/{String(group.max_participants)} people, {Number(group.deposit_amount).toFixed(2)} test USDC each, deadline {new Date(group.deadline as string).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })}</li>)}</ul>}
     </section>
