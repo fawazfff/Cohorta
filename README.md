@@ -16,7 +16,7 @@ Group accountability escrow on Stellar Testnet. A small group agrees on a goal, 
 ## Try it in 2 minutes
 
 1. Open the [live app](https://cohorta-brown.vercel.app) and read [how it works](https://cohorta-brown.vercel.app/how-it-works).
-2. [Explore open groups](https://cohorta-brown.vercel.app/explore), or [start a commitment](https://cohorta-brown.vercel.app/start) from a template: build in public, study/SIWES logbook, fitness, or the 10-minute judge demo.
+2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template: build in public, study/SIWES logbook, fitness, or the 10-minute judge demo.
 3. Connect a Stellar Testnet wallet, invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
 
 No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no funds, no audit yet. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
@@ -25,8 +25,12 @@ No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no fu
 
 | How it works | Explore open groups |
 | --- | --- |
-| ![How Cohorta works page: agree first, show up, settle fairly](docs/images/how-it-works.svg) | ![Explore page listing public commitments, currently showing the empty state](docs/images/explore.svg) |
-| Five steps from agreement to settlement, rules visible before deposit. | Only groups the organiser made public are listed. Empty state shown honestly. |
+| ![How Cohorta works page: agree first, show up, settle fairly](docs/images/how-it-works.svg) | ![Explore page listing the seeded public demo cohort with 3 members and 3 confirmed deposits](docs/images/explore.svg) |
+| Five steps from agreement to settlement, rules visible before deposit. | Only groups the organiser made public are listed. Seeded demo cohort, live on Testnet. |
+
+| Commitment room |  |
+| --- | --- |
+| ![Commitment room for the seeded demo cohort showing the agreement everyone signs up to](docs/images/commitment-room.svg) | The demo room: agreement, pool, deadline and review rules visible before anyone deposits. [Open it live](https://cohorta-brown.vercel.app/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3). |
 
 | Start a commitment | Mobile home |
 | --- | --- |
@@ -149,3 +153,7 @@ XLM is used for Testnet account funding and network fees. USDC is the commitment
 - Any party can trigger settlement after the review period. The contract determines the winners and payouts from its vote records; no caller can supply a winner list.
 
 Integer remainder from USDC's indivisible smallest units goes to the first approved member. The contract enforces voting and payout rules, while people still make the underlying judgment about whether work was completed.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
