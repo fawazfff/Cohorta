@@ -13,10 +13,16 @@ Group accountability escrow on Stellar Testnet. A small group agrees on a goal, 
 
 *Live app home page, captured 25 Dec 2026. Testnet only, test tokens have no real value.*
 
+## Demo flow (25 seconds)
+
+![Animated demo flow using real live screenshots: create, invite, deposit test USDC, check in with proof, peer vote and contract settlement](docs/images/demo-flow.svg)
+
+*Real live-app screenshots, captioned step by step. Or run it yourself with the [10-minute judge demo](https://cohorta-brown.vercel.app/demo).*
+
 ## Try it in 2 minutes
 
 1. Open the [live app](https://cohorta-brown.vercel.app) and read [how it works](https://cohorta-brown.vercel.app/how-it-works).
-2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template: build in public, study/SIWES logbook, fitness, or the 10-minute judge demo.
+2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template, or launch the [one-click 10-minute judge demo](https://cohorta-brown.vercel.app/demo) with faucet links and a step checklist.
 3. Connect a Stellar Testnet wallet, invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
 
 No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no funds, no audit yet. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
@@ -64,7 +70,9 @@ Live on Stellar Testnet with test USDC: peer voting, daily check-ins, judge demo
 - Commitment rooms that show the shared goal, daily plan, completion requirements, deadline, deposit, voting rules, outcome example and payout rules before members deposit.
 - Daily check-ins with a per-member proof code, grace days and required-check-in count before final evidence.
 - Objective GitHub verification for build-in-public check-ins: a commit/PR proof URL must exist on GitHub and be under 36 hours old; other proof links stay peer-reviewed.
-- In-app notifications (check-in due, evidence submitted/vote needed, settlement ready) in the dashboard; optional email via Resend when `RESEND_API_KEY` (and `RESEND_FROM_EMAIL`) are set and `users.email` is populated — otherwise email is a documented no-op.
+- In-app notifications (check-in due, evidence submitted/vote needed, settlement ready) in the dashboard, plus an email opt-in form in the workspace (`/api/profile/email`). Email sends via Resend only when `RESEND_API_KEY` and a verified-domain `RESEND_FROM_EMAIL` are set in the deployment env; until then it is a documented fail-soft no-op and in-app notifications still work. To enable: verify a domain in Resend, set both vars in Vercel, redeploy.
+- Dynamic share cards: public commitment links get a per-group Open Graph image (title, members, deposits, deadline, status) at `/commitments/<id>/opengraph-image`. Private/link groups always get a generic card, never their goal or stakes.
+- Seeded demo cohort check-ins: `node scripts/demo-checkin.mjs` signs in the demo wallets and posts today's proof-code check-in. Secrets come from `COHORTA_DEMO_SECRETS_FILE` (mode 600, never committed) or `COHORTA_DEMO_SECRETS`; schedule it daily with cron or a scheduled task. Idempotent per member per day.
 - Scripted Testnet smoke test: `node scripts/testnet-smoke.mjs` (see `docs/SMOKE-TEST-RESULTS.md`).
 - Private-by-default visibility: invite-only, link-only (not listed, code never returned publicly), or explicitly public.
 - Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.

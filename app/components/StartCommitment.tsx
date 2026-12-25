@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useWallet } from "./WalletProvider";
 
@@ -22,6 +22,8 @@ export default function StartCommitment() {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
 
+  useEffect(()=>{ if(new URLSearchParams(window.location.search).get("demo")==="1"){ applyTemplate("demo"); setVisibility("link"); }
+  },[]);
   function applyTemplate(next:string){
     setTemplate(next);
     if(next==="build_in_public"){setTitle("Ship in public for 14 days");setDescription("Post one shipped update every day with a GitHub commit, pull request or live link. Include the daily proof code in the update note.");setDurationDays("14");setGraceDays("2");setDailyCheckins(true);}
@@ -48,7 +50,7 @@ export default function StartCommitment() {
     finally{setSaving(false);}
   }
 
-  if(!authenticated)return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><span className="brand-mark brand-logo-mark"><Image src="/cohorta-mark.svg" alt="" width={36} height={36}/></span><b>cohorta</b></Link><Link href="/how-it-works">How it works </Link></header><section className="wallet-gate-card page-gate"><span className="micro-label">BEFORE YOU START</span><h1>Connect your wallet.</h1><p>Verify your Stellar wallet before you create a commitment. This uses a signed Testnet challenge and does not transfer funds.</p><button className="primary-wide" disabled={connecting} onClick={connect}>{connecting?"Connecting…":"Connect Stellar wallet "}</button>{walletError&&<p className="wallet-gate-error">{walletError}</p>}<small>Connected wallet ownership is verified before we save your commitment.</small></section></main>;
+  if(!authenticated)return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><span className="brand-mark brand-logo-mark"><Image src="/cohorta-mark.svg" alt="" width={36} height={36}/></span><b>cohorta</b></Link><Link href="/how-it-works">How it works </Link></header><section className="wallet-gate-card page-gate"><span className="micro-label">BEFORE YOU START</span><h1>Connect your wallet.</h1><p>Verify your Stellar wallet before you create a commitment. This uses a signed Testnet challenge and does not transfer funds.</p><button className="primary-wide" disabled={connecting} onClick={connect}>{connecting?"Connecting…":"Connect Stellar wallet "}</button>{walletError&&<p className="wallet-gate-error" role="alert">{walletError}</p>}<small>Connected wallet ownership is verified before we save your commitment.</small></section></main>;
 
   return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><span className="brand-mark brand-logo-mark"><Image src="/cohorta-mark.svg" alt="" width={36} height={36}/></span><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace </Link></div></header><section className="form-page-intro"><span className="eyebrow">START SOMETHING TOGETHER</span><h1>Make the agreement.</h1><p>Set the goal, deadline and rules. Your group reviews these terms before anyone deposits.</p><small>Connected: {address?.slice(0,6)}…{address?.slice(-4)}</small></section><form className="create-modal standalone-form" onSubmit={submit}>
     <label>Start from a proven template<select value={template} onChange={e=>applyTemplate(e.target.value)}><option value="build_in_public">Build in public — daily GitHub proof</option><option value="study_logbook">Study / SIWES logbook — daily entry</option><option value="fitness">Fitness — daily activity proof</option><option value="demo">Judge demo — 10 minutes + 5-minute review</option><option value="custom">Custom goal</option></select></label>
@@ -62,7 +64,7 @@ export default function StartCommitment() {
     <div className="modal-estimate"><span>Maximum pool · daily slice · if one person fails</span><b>{(Number(amount||0)*Number(max||0)).toFixed(2)} USDC · {(Number(amount||0)/Math.max(1,Number(durationDays||1))).toFixed(2)}/day · each successful member gets {(Number(amount||0)+Number(amount||0)/Math.max(1,Number(max||1)-1)).toFixed(2)} USDC</b></div>
     <section className="agreement-preview"><span>BEFORE ANYONE DEPOSITS</span><h3>These rules are locked into the commitment.</h3><p>Everyone sees the goal, completion criteria, deadline and deposit before joining. After the deadline, other deposited members vote on each submitted result. Every other deposited member can vote until review closes, and approvals must outnumber rejections among votes cast.</p><p>Approved members get their deposit back and split failed members&apos; deposits equally. If someone submits evidence but receives zero votes, only that member is refunded. A member who never submits evidence can forfeit their deposit.</p></section>
     <div className="truth-strip"><strong>Testnet only.</strong><span>Creating this saves the agreement and invite link. The organiser deploys the group escrow on Stellar Testnet. Every member approves their own USDC deposit and completion record.</span></div>
-    {error&&<p className="wallet-gate-error">{error}</p>}
+    {error&&<p className="wallet-gate-error" role="alert">{error}</p>}
     <div className="modal-actions"><Link className="secondary-wide" href="/dashboard">Cancel</Link><button className="primary-wide" disabled={saving}>{saving?"Creating…":"Create commitment "}</button></div>
   </form></main>;
 }

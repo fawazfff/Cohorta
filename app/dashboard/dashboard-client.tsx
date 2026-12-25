@@ -40,6 +40,8 @@ export default function DashboardClient() {
   const [visibility, setVisibility] = useState("invite_only");
   const [verification, setVerification] = useState("peer_vote");
   const [saving, setSaving] = useState(false);
+  const [email, setEmail] = useState("");
+  const [emailNote, setEmailNote] = useState("");
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
@@ -55,11 +57,13 @@ export default function DashboardClient() {
       fetch("/api/commitments?scope=mine", { cache: "no-store" }).then(r => r.json()),
       fetch("/api/activity", { cache: "no-store" }).then(r => r.json()),
       fetch("/api/notifications", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
-    ]).then(([commitments, activity, notifs]) => {
+      fetch("/api/profile/email", { cache: "no-store" }).then(r => r.json()).catch(() => ({})),
+    ]).then(([commitments, activity, notifs, profile]) => {
       if (!active) return;
       if (commitments.commitments) setItems(commitments.commitments);
       if (activity.events) setEvents(activity.events);
       if (notifs.notifications) setNotifications(notifs.notifications);
+      if (profile.email) setEmail(profile.email);
     }).catch(() => setNotice("Couldn't load your workspace. Refresh to try again."))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -133,7 +137,7 @@ export default function DashboardClient() {
 
         <div className="content-section-head"><div><span className="micro-label">{tab==="activity"?"RECENT EVENTS":"YOUR GROUPS"}</span><h2>{tab==="activity"?"Recent activity":tab==="mine"?"All your commitments":"Your commitments"}</h2></div><Link className="quiet-link" href="/explore">Explore groups <span></span></Link></div>
         {notice&&<p className="workspace-notice" role="status">{notice}</p>}
-        {notifications.length>0&&<div className="workspace-notice" role="status"><b>Notifications ({notifications.filter(n=>!n.read_at).length} unread):</b><ul>{notifications.slice(0,5).map(n=><li key={n.id}>{n.commitment_id?<Link href={"/commitments/"+n.commitment_id}>{n.title}</Link>:<b>{n.title}</b>} — {n.body}</li>)}</ul><button onClick={()=>{fetch("/api/notifications",{method:"PATCH"}).then(()=>setNotifications(ns=>ns.map(n=>({...n,read_at:new Date().toISOString()}))));}}>Mark all read</button></div>}
+        <form className="workspace-notice" aria-label="Email notifications" onSubmit={async e=>{e.preventDefault();const r=await fetch("/api/profile/email",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({email})});const d=await r.json().catch(()=>({}));setEmailNote(r.ok?(d.email?"Saved. Email notifications on for vote and settlement events.":"Opted out. In-app notifications still work."):(d.error||"Could not save email."));}}><b>Email notifications</b><p>Optional. Get vote-needed and settlement emails. Leave blank to opt out.</p><label>Email address<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><button type="submit">Save email preference</button>{emailNote&&<p role="status">{emailNote}</p>}</form>{notifications.length>0&&<div className="workspace-notice" role="status"><b>Notifications ({notifications.filter(n=>!n.read_at).length} unread):</b><ul>{notifications.slice(0,5).map(n=><li key={n.id}>{n.commitment_id?<Link href={"/commitments/"+n.commitment_id}>{n.title}</Link>:<b>{n.title}</b>} — {n.body}</li>)}</ul><button onClick={()=>{fetch("/api/notifications",{method:"PATCH"}).then(()=>setNotifications(ns=>ns.map(n=>({...n,read_at:new Date().toISOString()}))));}}>Mark all read</button></div>}
         {tab==="overview"&&items.some(item=>new Date(item.deadline).getTime()-Date.now()<48*3600000&&!["completed","refunded","cancelled"].includes(item.status))&&<div className="workspace-notice" role="status"><b>Needs attention:</b> {items.filter(item=>new Date(item.deadline).getTime()-Date.now()<48*3600000&&!["completed","refunded","cancelled"].includes(item.status)).map(item=>item.title+" ("+dateLabel(item.deadline)+")").join(", ")}. Open the group to check in, submit evidence or vote.</div>}
         {loading?<div className="loading-state"><span className="loading-dot"/> Loading your workspace…</div>:tab==="activity"?(
           events.length===0?<div className="empty-state"><h3>No activity yet</h3><p>When you create or join a commitment, its activity will appear here.</p></div>:
