@@ -23,12 +23,12 @@ export default function DemoPage() {
       <p>Create, invite, deposit, check in, vote, settle. No real funds, no mainnet. Prefer to just look first? Open the seeded demo cohort on Explore.</p>
       <div className="hero-action-row">
         <Link className="primary-button" href="/start?demo=1">Launch 10-minute demo</Link>
-        <Link className="ghost-button" href="/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3">Open seeded demo cohort</Link>
+        <Link className="ghost-button" href="/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2">Open seeded demo cohort</Link>
       </div>
       <p>
-        Faucets: <a href="https://friendbot.stellar.org" target="_blank" rel="noreferrer">Friendbot (test XLM)</a>{" · "}
+        Faucets: <a href="https://lab.stellar.org/account/fund" target="_blank" rel="noreferrer">Friendbot (test XLM)</a>{" · "}
         <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">Circle faucet (test USDC)</a>{" · "}
-        <a href="https://laboratory.stellar.org" target="_blank" rel="noreferrer">Stellar Laboratory</a>
+        <a href="https://lab.stellar.org" target="_blank" rel="noreferrer">Stellar Laboratory</a>
       </p>
     </section>
     <section className="how-steps" aria-label="Judge demo steps">

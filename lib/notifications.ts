@@ -64,7 +64,7 @@ export async function notifyCommitmentMembers(
 ): Promise<void> {
   try {
     const rows = await sql.query(
-      "SELECT user_id::text AS user_id FROM commitment_members WHERE commitment_id = $1::uuid AND deposit_status = 'confirmed'",
+      "SELECT user_id::text AS user_id FROM commitment_members WHERE commitment_id = $1::uuid AND deposit_status IN ('confirmed','refunded','forfeited')",
       [commitmentId],
     );
     const ids = rows.map(r => String(r.user_id)).filter(id => id !== excludeUserId);

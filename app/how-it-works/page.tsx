@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+export const metadata: Metadata = { title: "How it works | Cohorta", description: "Deposit test USDC, check in daily, peer review decides, Soroban escrow settles." };
 import Link from "next/link";
 import Image from "next/image";
 

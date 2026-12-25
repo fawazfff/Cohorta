@@ -204,3 +204,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_user_created_idx
   ON notifications(user_id, created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS commitments_contract_id_unique ON commitments(contract_id) WHERE contract_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS commitments_contract_deploy_tx_unique ON commitments(contract_deploy_tx_hash) WHERE contract_deploy_tx_hash IS NOT NULL;

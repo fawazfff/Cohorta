@@ -22,7 +22,7 @@ Group accountability escrow on Stellar Testnet. A small group agrees on a goal, 
 ## Try it in 2 minutes
 
 1. Open the [live app](https://cohorta-brown.vercel.app) and read [how it works](https://cohorta-brown.vercel.app/how-it-works).
-2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template, or launch the [one-click 10-minute judge demo](https://cohorta-brown.vercel.app/demo) with faucet links and a step checklist.
+2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template, or launch the [one-click 10-minute judge demo](https://cohorta-brown.vercel.app/demo) with faucet links and a step checklist.
 3. Connect a Stellar Testnet wallet, invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
 
 No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no funds, no audit yet. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
@@ -36,7 +36,7 @@ No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no fu
 
 | Commitment room |  |
 | --- | --- |
-| ![Commitment room for the seeded demo cohort showing the agreement everyone signs up to](docs/images/commitment-room.svg) | The demo room: agreement, pool, deadline and review rules visible before anyone deposits. [Open it live](https://cohorta-brown.vercel.app/commitments/9fd9c1fc-f955-4c86-b716-df84fdce15f3). |
+| ![Commitment room for the seeded demo cohort showing the agreement everyone signs up to](docs/images/commitment-room.svg) | The demo room: agreement, pool, deadline and review rules visible before anyone deposits. [Open it live](https://cohorta-brown.vercel.app/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2). |
 
 | Start a commitment | Mobile home |
 | --- | --- |
