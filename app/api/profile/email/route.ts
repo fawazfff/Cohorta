@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
-import { isValidEmail } from "@/lib/email";
+import { isEmailConfigured, isValidEmail } from "@/lib/email";
 import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
   try {
     const rows = await getDb().query("SELECT email FROM users WHERE id = $1::uuid", [user.id]);
-    return NextResponse.json({ email: rows[0]?.email ?? null, emailConfigured: Boolean(process.env.RESEND_API_KEY) });
+    return NextResponse.json({ email: rows[0]?.email ?? null, emailConfigured: isEmailConfigured() });
   } catch {
     return NextResponse.json({ email: null, emailConfigured: false, unavailable: true });
   }
@@ -33,5 +33,5 @@ export async function PUT(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Email storage is not migrated yet. Run db/schema.sql once." }, { status: 503 });
   }
-  return NextResponse.json({ ok: true, email: email || null, emailConfigured: Boolean(process.env.RESEND_API_KEY) });
+  return NextResponse.json({ ok: true, email: email || null, emailConfigured: isEmailConfigured() });
 }

@@ -112,7 +112,7 @@ export default function DashboardClient() {
         <p>Connect and verify your Stellar wallet to create commitments, join groups and track your progress.</p>
         <button className="primary-wide" disabled={connecting} onClick={connect}>{connecting ? "Connecting…" : "Connect a Stellar wallet"} <span></span></button>
         <small>Choose Varial (formerly Freighter), xBull, LOBSTR or another supported wallet. You&apos;ll sign a testnet verification request. It does not transfer funds.</small>
-        {walletError && <p className="wallet-gate-error">{walletError}</p>}
+        {walletError && <p className="wallet-gate-error" role="alert">{walletError}</p>}
         <Link className="gate-back-link" href="/">Back to Cohorta</Link>
       </div>
     </main>;
@@ -145,19 +145,19 @@ export default function DashboardClient() {
           <div className="activity-list">{events.map(item=><div className="activity-row" key={item.id}><span className="activity-dot blue"/><div><b>{item.event_type.replaceAll("."," ")}</b><small>{item.commitment_title} · {dateLabel(item.created_at)}</small></div>{item.tx_hash?<a href={"https://stellar.expert/explorer/testnet/tx/"+item.tx_hash} target="_blank" rel="noreferrer">View transaction </a>:<span className="activity-amount">App event</span>}</div>)}</div>
         ):items.length===0?<div className="empty-state"><h3>No commitments yet</h3><p>Create your first commitment or find a group to join.</p><button className="button button-blue" onClick={()=>setShowCreate(true)}>Create commitment</button></div>:
         <div className="commitment-list">{items.map(item=><article className="commitment-row" key={item.id}><div className="commitment-symbol">{item.title.slice(0,1).toUpperCase()}</div><div className="commitment-name"><span>{item.id.slice(0,8).toUpperCase()}</span><h3>{item.title}</h3><p>{item.description}</p></div><div className="commitment-participants"><span>{item.member_count} / {item.max_participants} people</span><small>{item.funded_count} deposits confirmed</small></div><div className="commitment-pool"><b>{money(Number(item.deposit_amount)*item.funded_count)} <small>USDC</small></b><span>{money(item.deposit_amount)} each</span></div><div className="commitment-deadline"><span>DEADLINE</span><b>{dateLabel(item.deadline)}</b></div><span className={"commit-status "+item.status}>{item.status}</span><Link className="row-open" href={"/commitments/"+item.id} aria-label={"Open "+item.title}>Open</Link></article>)}</div>}
-        <p className="preview-disclaimer">Testnet only. Deposits are disabled until the Cohorta escrow contract is deployed and independently verified.</p>
+        <p className="preview-disclaimer">Testnet only. Deposits use test USDC in the group escrow contract. Test tokens have no real value.</p>
       </div>
     </section>
 
-    {showCreate&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false)}}><form className="create-modal" onSubmit={createCommitment}>
-      <div className="modal-head"><div><span className="micro-label">START SOMETHING TOGETHER</span><h2>New commitment</h2><p>Everyone agrees to these terms before depositing.</p></div><button type="button" className="modal-close" onClick={()=>setShowCreate(false)}>×</button></div>
+    {showCreate&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false)}}><form className="create-modal" role="dialog" aria-modal="true" aria-label="New commitment" onSubmit={createCommitment}>
+      <div className="modal-head"><div><span className="micro-label">START SOMETHING TOGETHER</span><h2>New commitment</h2><p>Everyone agrees to these terms before depositing.</p></div><button type="button" className="modal-close" aria-label="Close" onClick={()=>setShowCreate(false)}>×</button></div>
       <label>What are you committing to?<input required minLength={4} maxLength={80} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Run three times every week"/></label>
       <label>Describe what success looks like<textarea required minLength={8} maxLength={800} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Be specific so the whole group understands the goal."/></label>
       <div className="form-two"><label>Deposit per person<input required type="number" min="0.1" max="1000" step="0.1" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Group limit<select value={max} onChange={e=>{const next=e.target.value;setMax(next);if(Number(min)>Number(next))setMin(next)}}>{[3,4,5,6,8,10,15,20].map(n=><option key={n} value={n}>{n} people</option>)}</select></label></div>
-      <div className="form-two"><label>Minimum group size<select value={min} onChange={e=>setMin(e.target.value)}>{[2,3,4,5].filter(n=>n<=Number(max)).map(n=><option key={n} value={n}>{n} people</option>)}</select></label><label>Deadline<input required type="date" min={new Date(Date.now()+86400000).toISOString().slice(0,10)} value={deadline} onChange={e=>setDeadline(e.target.value)}/></label></div>
+      <div className="form-two"><label>Minimum group size<select value={min} onChange={e=>setMin(e.target.value)}>{[2,3,4,5].filter(n=>n<=Number(max)).map(n=><option key={n} value={n}>{n} people</option>)}</select></label><label>Deadline<input required type="date" min={new Date(Date.now()+6*86400000).toISOString().slice(0,10)} value={deadline} onChange={e=>setDeadline(e.target.value)}/></label></div>
       <div className="form-two"><label>Who can join?<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="invite_only">Invite only (recommended)</option><option value="link">Link only</option><option value="public">Public</option></select></label><label>How is success checked?<select value={verification} onChange={e=>setVerification(e.target.value)}><option value="peer_vote">Daily proof + peer vote</option></select></label></div>
       <div className="modal-estimate"><span>Maximum pool if everyone deposits</span><b>{money(Number(amount||0)*Number(max||0))} USDC</b></div>
-      <p className="modal-footnote">This saves the agreement and creates an invite link. It does not move funds. All deposits are disabled until escrow is deployed.</p>
+      <p className="modal-footnote">This saves the agreement and creates an invite link. It does not move funds. Next, deploy the Testnet escrow from the commitment room so members can deposit test USDC.</p>
       <div className="modal-actions"><button type="button" className="secondary-wide" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-wide" disabled={saving}>{saving?"Saving…":"Create commitment "}</button></div>
     </form></div>}
   </main>;

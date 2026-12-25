@@ -1,9 +1,10 @@
-// In-app notifications, with optional email via Resend.
-// Everything here is fail-soft: if the notifications table has not been
-// migrated yet, or RESEND_API_KEY is not set, the app keeps working and
-// notifications simply do not persist / send.
+// In-app notifications, with optional email via Brevo (preferred, single
+// verified sender, no domain needed) or Resend. Everything here is
+// fail-soft: if the notifications table has not been migrated yet, or no
+// email provider is configured, the app keeps working and notifications
+// simply do not persist / send.
 
-import { buildEmailPayload, isValidEmail, sendResendEmail } from "./email";
+import { isEmailConfigured, isValidEmail, sendEmail } from "./email";
 
 type Sql = { query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]> };
 
@@ -37,9 +38,7 @@ async function sendEmailNotifications(
   userIds: string[],
   input: { title: string; body: string },
 ): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return; // documented no-op until Resend is configured
-  const from = process.env.RESEND_FROM_EMAIL || "Cohorta <notifications@cohorta.app>";
+  if (!isEmailConfigured()) return; // documented no-op until Brevo/Resend is configured
   let rows: Record<string, unknown>[] = [];
   try {
     rows = await sql.query(
@@ -52,7 +51,7 @@ async function sendEmailNotifications(
   for (const row of rows) {
     const email = String(row.email || "");
     if (!isValidEmail(email)) continue;
-    await sendResendEmail(apiKey, buildEmailPayload(from, email, input.title, input.body));
+    await sendEmail(email, input.title, input.body);
   }
 }
 
