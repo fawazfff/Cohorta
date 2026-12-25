@@ -12,9 +12,22 @@ export type GithubProofResult = {
   reason: string;
   ref?: GithubProofRef;
   activityAt?: string;
+  // GitHub login the proof is attributed to, when GitHub reports one:
+  // commit author (falling back to committer), or for a PR the PR author
+  // (falling back to the head commit's author/committer). Callers use it
+  // to bind a member to one GitHub account across check-ins.
+  author?: string;
 };
 
 const OWNER_REPO = /^[A-Za-z0-9_.-]+$/;
+// GitHub logins: alphanumeric or single hyphens, not starting/ending with
+// a hyphen, max 39 chars. Anything else is dropped rather than trusted,
+// since the login is embedded in stored verification details.
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+
+function cleanLogin(value: unknown): string | undefined {
+  return typeof value === "string" && GITHUB_LOGIN.test(value) ? value : undefined;
+}
 
 export function parseGithubProofUrl(raw: string): GithubProofRef | null {
   let url: URL;
@@ -77,12 +90,23 @@ export async function verifyGithubProof(
     return { status: "rejected", ref, reason: `GitHub verification failed (${response.status}). Try again.` };
   }
   const data = await response.json().catch(() => null) as
-    | { commit?: { committer?: { date?: string }; author?: { date?: string } }; head?: { sha?: string; repo?: { full_name?: string } | null } }
+    | {
+        // Top-level author/committer/user are GitHub user objects (login);
+        // commit.author/committer are git identities (name/email/date).
+        author?: { login?: string } | null;
+        committer?: { login?: string } | null;
+        user?: { login?: string } | null;
+        commit?: { committer?: { date?: string }; author?: { date?: string } };
+        head?: { sha?: string; repo?: { full_name?: string } | null };
+      }
     | null;
   let activityAt: string | undefined;
+  let author: string | undefined;
   if (ref.kind === "commit") {
     activityAt = data?.commit?.committer?.date || data?.commit?.author?.date;
+    author = cleanLogin(data?.author?.login) ?? cleanLogin(data?.committer?.login);
   } else {
+    author = cleanLogin(data?.user?.login);
     // PR updated_at also changes for comments, labels and reviews. Use the
     // latest commit on the PR branch so discussion-only activity cannot pass
     // the build-in-public freshness check.
@@ -91,7 +115,7 @@ export async function verifyGithubProof(
     const [headOwner, headRepo] = headRepository.split("/");
     if (!headSha || !/^[0-9a-f]{40}$/i.test(headSha) ||
       !headOwner || !headRepo || !OWNER_REPO.test(headOwner) || !OWNER_REPO.test(headRepo)) {
-      return { status: "rejected", ref, reason: "GitHub did not return the pull request's latest commit." };
+      return { status: "rejected", ref, author, reason: "GitHub did not return the pull request's latest commit." };
     }
     try {
       const headResponse = await fetchFn(
@@ -99,21 +123,29 @@ export async function verifyGithubProof(
         { headers, signal: AbortSignal.timeout(8000) },
       );
       if (!headResponse.ok) {
-        return { status: "rejected", ref, reason: `Could not verify the pull request's latest commit (${headResponse.status}). Try again.` };
+        return { status: "rejected", ref, author, reason: `Could not verify the pull request's latest commit (${headResponse.status}). Try again.` };
       }
       const headCommit = await headResponse.json().catch(() => null) as
-        | { commit?: { committer?: { date?: string }; author?: { date?: string } } }
+        | {
+            author?: { login?: string } | null;
+            committer?: { login?: string } | null;
+            commit?: { committer?: { date?: string }; author?: { date?: string } };
+          }
         | null;
       activityAt = headCommit?.commit?.committer?.date || headCommit?.commit?.author?.date;
+      // The PR author is the stable identity for author binding; only
+      // fall back to the head commit's author/committer when GitHub does
+      // not report a PR user (e.g. a deleted account).
+      author ??= cleanLogin(headCommit?.author?.login) ?? cleanLogin(headCommit?.committer?.login);
     } catch {
-      return { status: "rejected", ref, reason: "Could not reach GitHub to verify the pull request's latest commit. Try again." };
+      return { status: "rejected", ref, author, reason: "Could not reach GitHub to verify the pull request's latest commit. Try again." };
     }
   }
   if (!activityAt) {
-    return { status: "rejected", ref, reason: "GitHub did not return a date for this proof." };
+    return { status: "rejected", ref, author, reason: "GitHub did not return a date for this proof." };
   }
   if (!isFreshProof(activityAt, nowMs)) {
-    return { status: "rejected", ref, activityAt, reason: "That GitHub activity is older than 36 hours. Post today's work." };
+    return { status: "rejected", ref, activityAt, author, reason: "That GitHub activity is older than 36 hours. Post today's work." };
   }
-  return { status: "verified", ref, activityAt, reason: "Verified on GitHub." };
+  return { status: "verified", ref, activityAt, author, reason: "Verified on GitHub." };
 }

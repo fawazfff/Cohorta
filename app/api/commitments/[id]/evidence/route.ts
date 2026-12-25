@@ -106,12 +106,31 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         [id, existing[0].id],
       );
       if (Number(previousAppeals[0]?.count ?? 0) >= 1) return NextResponse.json({ error: "This submission has already used its appeal." }, { status: 409 });
+      // Archive round 1 before it is replaced: previous evidence and every
+      // vote stay readable in the event log for audit/appeal history.
+      const archived = await sql.query(
+        "SELECT e.evidence_url, e.object_key, e.evidence_hash, e.note, e.review_status, e.submitted_at, COALESCE(jsonb_agg(jsonb_build_object('reviewerId', r.reviewer_id::text, 'decision', r.decision, 'note', r.note, 'txHash', r.tx_hash, 'createdAt', r.created_at)) FILTER (WHERE r.id IS NOT NULL), '[]'::jsonb) AS reviews FROM evidence_submissions e LEFT JOIN verification_reviews r ON r.submission_id = e.id WHERE e.id = $1::uuid GROUP BY e.id",
+        [existing[0].id],
+      ).catch(() => []);
+      if (archived.length) {
+        await sql.query(
+          "INSERT INTO commitment_events (commitment_id, actor_id, event_type, details) VALUES ($1::uuid, $2::uuid, 'evidence.archived', $3::jsonb)",
+          [id, user.id, JSON.stringify({ submissionId: existing[0].id, round: 1, ...archived[0] })],
+        ).catch(() => undefined);
+      }
       await sql.query("DELETE FROM verification_reviews WHERE submission_id = $1::uuid", [existing[0].id]);
       if (["open", "locked"].includes(commitmentRows[0].status)) {
         await sql.query("UPDATE commitments SET status = 'review', updated_at = now() WHERE id = $1::uuid AND deadline <= now()", [id]);
       }
     } else if (!["open", "locked"].includes(commitmentRows[0].status) || now > deadline) {
       return NextResponse.json({ error: "The evidence submission deadline has passed." }, { status: 409 });
+    }
+    if (evidenceUrl) {
+      const reused = await sql.query(
+        "SELECT 1 FROM evidence_submissions WHERE commitment_id = $1::uuid AND member_id <> $2::uuid AND evidence_url = $3 LIMIT 1",
+        [id, members[0].id, evidenceUrl],
+      ).catch(() => []);
+      if (reused.length) return NextResponse.json({ error: "That evidence link was already submitted by another member. Submit your own proof." }, { status: 409 });
     }
     const previousRows = await sql.query("SELECT object_key FROM evidence_submissions WHERE member_id = $1::uuid LIMIT 1", [members[0].id]);
     const previousObjectKey = previousRows[0]?.object_key;
@@ -120,7 +139,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       [id, members[0].id, objectKey ? "/api/evidence/" : evidenceUrl, objectKey || null, computedEvidenceHash, note],
     );
     if (objectKey) await sql.query("UPDATE evidence_submissions SET evidence_url = $1 WHERE id = $2::uuid", ["/api/evidence/" + saved[0].id, saved[0].id]);
-    if (typeof previousObjectKey === "string" && previousObjectKey && previousObjectKey !== objectKey) {
+    if (!appeal && typeof previousObjectKey === "string" && previousObjectKey && previousObjectKey !== objectKey) {
       await deleteEvidenceObject(previousObjectKey).catch((cause) => console.warn("old evidence object cleanup failed", cause));
     }
     await sql.query("UPDATE commitment_members SET completion_status = 'submitted' WHERE id = $1::uuid", [members[0].id]);

@@ -15,7 +15,9 @@ export async function POST(request: NextRequest) {
     const address = String(body.address ?? "").trim();
     if (!isStellarPublicKey(address)) return NextResponse.json({ error: "Enter a valid Stellar public address." }, { status: 400 });
     const nonce = randomBytes(24).toString("hex");
-    const xdr = await makeWalletChallenge(address, nonce);
+    // Bind the challenge to this origin so the signed result cannot be
+    // replayed against a different deployment/origin (see stellar-auth).
+    const xdr = await makeWalletChallenge(address, nonce, request.nextUrl.origin);
     const rows = await getDb().query(
       "INSERT INTO wallet_auth_challenges (wallet_address, nonce, expires_at) VALUES ($1, $2, now() + interval '5 minutes') RETURNING id::text",
       [address, nonce],

@@ -41,10 +41,20 @@ async function sendEmailNotifications(
   if (!isEmailConfigured()) return; // documented no-op until Brevo/Resend is configured
   let rows: Record<string, unknown>[] = [];
   try {
-    rows = await sql.query(
-      "SELECT email FROM users WHERE id = ANY($1::uuid[]) AND email IS NOT NULL",
-      [userIds],
-    );
+    // Only verified addresses get email. If the verification columns are
+    // not migrated yet, fall back to the previous behaviour.
+    try {
+      rows = await sql.query(
+        "SELECT email FROM users WHERE id = ANY($1::uuid[]) AND email IS NOT NULL AND email_verified_at IS NOT NULL",
+        [userIds],
+      );
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "42703") throw error;
+      rows = await sql.query(
+        "SELECT email FROM users WHERE id = ANY($1::uuid[]) AND email IS NOT NULL",
+        [userIds],
+      );
+    }
   } catch {
     return; // users.email not migrated yet
   }
