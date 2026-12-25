@@ -25,7 +25,7 @@ Group accountability escrow on Stellar Testnet. A small group agrees on a goal, 
 2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins, deadline 24 Jan 2027 23:59 UTC. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template, or launch the [judge demo](https://cohorta-brown.vercel.app/demo) (about 20 minutes end to end, two wallets) with faucet links and a step checklist. Exploring takes 2 minutes; the full create-to-settle cycle is the demo.
 3. Connect a Stellar Testnet wallet (Varial/Freighter recommended), fund it free via [Friendbot](https://lab.stellar.org/account/fund), get test USDC from the [Circle faucet](https://faucet.circle.com), invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
 
-No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no funds, no audit yet. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
+Entry gate: choose Testnet or Mainnet before entering; the app is scoped to that network and groups never mix. Mainnet creation is gated off until external audit (real-money warning shown). Organisers would pay their own mainnet deploy fee in real XLM; members need real USDC + trustline + XLM fees. No funds from the operator. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
 
 ## Screenshots
 
@@ -71,7 +71,7 @@ Tested end to end on 25 Dec 2026 with fresh demo wallets: create, join, deposit,
 - Settlement transaction (winners refunded + forfeit split, zero-vote member refunded only their own deposit): https://stellar.expert/explorer/testnet/tx/f7df7aa7ad433f63f5b3909d972f2a78284a2cb0535818dcb13ae766a5e5355e
 - Testnet USDC SAC contract: `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`
 
-Built for Stellar Hacks: Full Orbit (submissions 14–29 Dec 2026). Testnet only by design; test tokens have no real value and the contract is not externally audited.
+Built for Stellar Hacks: Full Orbit (submissions 14–29 Dec 2026). Testnet is the live demo network; Mainnet choice/plumbing is in place but creation is gated until audit. Test tokens have no real value.
 
 ## Current implementation
 

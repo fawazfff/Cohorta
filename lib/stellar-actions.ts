@@ -3,7 +3,6 @@ import {
   Asset,
   BASE_FEE,
   Horizon,
-  Networks,
   Operation,
   Transaction,
   TransactionBuilder,
@@ -11,6 +10,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { AssembledTransaction, Client, NULL_ACCOUNT } from "@stellar/stellar-sdk/contract";
 import { COHORTA_ESCROW_WASM_HASH } from "@/lib/escrow-wasm-hash";
+import { networkConfig, type CohortNetwork } from "@/lib/networks";
 
 export type WalletSigner = {
   address: string;
@@ -18,10 +18,6 @@ export type WalletSigner = {
   signAuthEntry: (authEntry: string, options?: { address?: string; networkPassphrase?: string }) => Promise<{ signedAuthEntry: string; signerAddress?: string }>;
 };
 
-const RPC_URL = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
-const HORIZON_URL = process.env.NEXT_PUBLIC_STELLAR_HORIZON_URL || "https://horizon-testnet.stellar.org";
-const USDC_ISSUER = process.env.NEXT_PUBLIC_STELLAR_TESTNET_USDC_ISSUER || "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
-const NETWORK = Networks.TESTNET;
 
 function transactionHash(sent: { getTransactionResponse?: { txHash?: string }; sendTransactionResponse?: { hash?: string } }) {
   const hash = sent.getTransactionResponse?.txHash || sent.sendTransactionResponse?.hash;
@@ -36,20 +32,21 @@ function unwrapContractResult(value: unknown) {
   }
 }
 
-export async function ensureUsdcTrustline(address: string, signer: WalletSigner) {
-  const horizon = new Horizon.Server(HORIZON_URL);
+export async function ensureUsdcTrustline(address: string, signer: WalletSigner, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
+  const horizon = new Horizon.Server(cfg.horizonUrl);
   const account = await horizon.loadAccount(address);
   const existing = account.balances.find(
-    (balance) => "asset_code" in balance && balance.asset_code === "USDC" && "asset_issuer" in balance && balance.asset_issuer === USDC_ISSUER,
+    (balance) => "asset_code" in balance && balance.asset_code === "USDC" && "asset_issuer" in balance && balance.asset_issuer === cfg.usdcIssuer,
   );
   if (existing && "balance" in existing) {
     return { created: false, balance: Number(existing.balance) };
   }
 
-  const asset = new Asset("USDC", USDC_ISSUER);
+  const asset = new Asset("USDC", cfg.usdcIssuer);
   const transaction = new TransactionBuilder(account, {
     fee: BASE_FEE,
-    networkPassphrase: NETWORK,
+    networkPassphrase: cfg.passphrase,
   })
     .addOperation(Operation.changeTrust({ asset }))
     .setTimeout(180)
@@ -57,9 +54,9 @@ export async function ensureUsdcTrustline(address: string, signer: WalletSigner)
 
   const signed = await signer.signTransaction(transaction.toXDR(), {
     address,
-    networkPassphrase: NETWORK,
+    networkPassphrase: cfg.passphrase,
   });
-  const signedTransaction = TransactionBuilder.fromXDR(signed.signedTxXdr, NETWORK) as Transaction;
+  const signedTransaction = TransactionBuilder.fromXDR(signed.signedTxXdr, cfg.passphrase) as Transaction;
   await horizon.submitTransaction(signedTransaction);
   return { created: true, balance: 0 };
 }
@@ -72,7 +69,9 @@ export async function deployCommitmentEscrow(input: {
   minParticipants: number;
   maxParticipants: number;
   reviewPeriodSecs?: number;
+  network?: CohortNetwork;
 }) {
+  const cfg = networkConfig(input.network);
   const expectedWasmHash: string = COHORTA_ESCROW_WASM_HASH;
   if (!expectedWasmHash || expectedWasmHash === "pending-ci-build") {
     throw new Error("The verified escrow build is still being prepared. Try again after the next deployment.");
@@ -86,11 +85,11 @@ export async function deployCommitmentEscrow(input: {
     throw new Error("The downloaded escrow build does not match the verified build hash.");
   }
 
-  const expectedUsdcContract = new Asset("USDC", USDC_ISSUER).contractId(NETWORK);
+  const expectedUsdcContract = new Asset("USDC", cfg.usdcIssuer).contractId(cfg.passphrase);
   if (input.tokenContract !== expectedUsdcContract) {
-    throw new Error("The configured USDC contract does not match the verified Stellar Testnet USDC asset.");
+    throw new Error(`The configured USDC contract does not match the verified ${cfg.label} USDC asset.`);
   }
-  const server = new rpc.Server(RPC_URL);
+  const server = new rpc.Server(cfg.rpcUrl);
   let wasmUploaded = true;
   try {
     await server.getContractWasmByHash(wasmHash);
@@ -107,8 +106,8 @@ export async function deployCommitmentEscrow(input: {
         args: [],
         parseResultXdr: () => null,
         address: input.signer.address,
-        rpcUrl: RPC_URL,
-        networkPassphrase: NETWORK,
+        rpcUrl: cfg.rpcUrl,
+        networkPassphrase: cfg.passphrase,
         publicKey: input.signer.address,
         signTransaction: input.signer,
         timeoutInSeconds: 120,
@@ -132,8 +131,8 @@ export async function deployCommitmentEscrow(input: {
       wasmHash,
       address: input.signer.address,
       salt,
-      rpcUrl: RPC_URL,
-      networkPassphrase: NETWORK,
+      rpcUrl: cfg.rpcUrl,
+      networkPassphrase: cfg.passphrase,
       publicKey: input.signer.address,
       signTransaction: input.signer,
       timeoutInSeconds: 120,
@@ -147,11 +146,12 @@ export async function deployCommitmentEscrow(input: {
   };
 }
 
-export async function depositIntoEscrow(contractId: string, signer: WalletSigner) {
+export async function depositIntoEscrow(contractId: string, signer: WalletSigner, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
   const client = await Client.from({
     contractId,
-    rpcUrl: RPC_URL,
-    networkPassphrase: NETWORK,
+    rpcUrl: cfg.rpcUrl,
+    networkPassphrase: cfg.passphrase,
     publicKey: signer.address,
     signTransaction: signer,
   });
@@ -163,11 +163,12 @@ export async function depositIntoEscrow(contractId: string, signer: WalletSigner
   return transactionHash(sent);
 }
 
-export async function registerMembersEscrow(contractId: string, signer: WalletSigner, members: string[]) {
+export async function registerMembersEscrow(contractId: string, signer: WalletSigner, members: string[], network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
   const client = await Client.from({
     contractId,
-    rpcUrl: RPC_URL,
-    networkPassphrase: NETWORK,
+    rpcUrl: cfg.rpcUrl,
+    networkPassphrase: cfg.passphrase,
     publicKey: signer.address,
     signTransaction: signer,
   });
@@ -180,18 +181,20 @@ export async function registerMembersEscrow(contractId: string, signer: WalletSi
   return transactionHash(sent);
 }
 
-export async function submitCompletion(contractId: string, signer: WalletSigner, round: number, evidenceHashHex: string) {
+export async function submitCompletion(contractId: string, signer: WalletSigner, round: number, evidenceHashHex: string, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
   if (!/^[0-9a-f]{64}$/i.test(evidenceHashHex)) throw new Error("Evidence hash is invalid.");
   const evidenceHash = Uint8Array.from(evidenceHashHex.match(/.{2}/g)!.map(byte => parseInt(byte, 16)));
-  const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
+  const client = await Client.from({ contractId, rpcUrl: cfg.rpcUrl, networkPassphrase: cfg.passphrase, publicKey: signer.address, signTransaction: signer });
   const transaction = await Client.invoke(client, "submit_completion", { participant: new Address(signer.address), round, evidence_hash: evidenceHash });
   const sent = await transaction.signAndSend();
   unwrapContractResult(sent.result);
   return transactionHash(sent);
 }
 
-export async function voteOnCompletion(contractId: string, signer: WalletSigner, participant: string, approved: boolean) {
-  const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
+export async function voteOnCompletion(contractId: string, signer: WalletSigner, participant: string, approved: boolean, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
+  const client = await Client.from({ contractId, rpcUrl: cfg.rpcUrl, networkPassphrase: cfg.passphrase, publicKey: signer.address, signTransaction: signer });
   const transaction = await Client.invoke(client, "vote_completion", {
     reviewer: new Address(signer.address), participant: new Address(participant), approved,
   });
@@ -200,19 +203,21 @@ export async function voteOnCompletion(contractId: string, signer: WalletSigner,
   return transactionHash(sent);
 }
 
-export async function settleEscrow(contractId: string, signer: WalletSigner) {
-  const client = await Client.from({ contractId, rpcUrl: RPC_URL, networkPassphrase: NETWORK, publicKey: signer.address, signTransaction: signer });
+export async function settleEscrow(contractId: string, signer: WalletSigner, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
+  const client = await Client.from({ contractId, rpcUrl: cfg.rpcUrl, networkPassphrase: cfg.passphrase, publicKey: signer.address, signTransaction: signer });
   const transaction = await Client.invoke(client, "settle", {});
   const sent = await transaction.signAndSend();
   unwrapContractResult(sent.result);
   return transactionHash(sent);
 }
 
-export async function cancelEscrow(contractId: string, signer: WalletSigner) {
+export async function cancelEscrow(contractId: string, signer: WalletSigner, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
   const client = await Client.from({
     contractId,
-    rpcUrl: RPC_URL,
-    networkPassphrase: NETWORK,
+    rpcUrl: cfg.rpcUrl,
+    networkPassphrase: cfg.passphrase,
     publicKey: signer.address,
     signTransaction: signer,
   });
@@ -224,11 +229,12 @@ export async function cancelEscrow(contractId: string, signer: WalletSigner) {
   return transactionHash(sent);
 }
 
-export async function emergencyRefundEscrow(contractId: string, signer: WalletSigner) {
+export async function emergencyRefundEscrow(contractId: string, signer: WalletSigner, network: CohortNetwork = "testnet") {
+  const cfg = networkConfig(network);
   const client = await Client.from({
     contractId,
-    rpcUrl: RPC_URL,
-    networkPassphrase: NETWORK,
+    rpcUrl: cfg.rpcUrl,
+    networkPassphrase: cfg.passphrase,
     publicKey: signer.address,
     signTransaction: signer,
   });

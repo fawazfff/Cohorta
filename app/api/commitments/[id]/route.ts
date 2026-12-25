@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { dailyProofCode } from "@/lib/proof-code";
 
 export const runtime = "nodejs";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -47,10 +47,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     let registeredCount = 0;
     if (rows[0].contract_id) {
       try {
-        const server = new rpc.Server(RPC_URL);
-        const count = await server.queryContract(rows[0].contract_id, "registered_count", {}, Networks.TESTNET);
+        const cfg = networkConfig(rows[0].network); const server = new rpc.Server(cfg.rpcUrl);
+        const count = await server.queryContract(rows[0].contract_id, "registered_count", {}, cfg.passphrase);
         if (user && rows[0].joined) {
-          const registration = await server.queryContract(rows[0].contract_id, "is_registered", { participant: new Address(user.wallet_address) }, Networks.TESTNET);
+          const registration = await server.queryContract(rows[0].contract_id, "is_registered", { participant: new Address(user.wallet_address) }, cfg.passphrase);
           registrationStatus = registration.result === true;
         }
         registeredCount = Number(count.result ?? 0);

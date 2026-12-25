@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { hasContractEvent } from "@/lib/stellar-events";
 import { verifyEvidenceObject, deleteEvidenceObject } from "@/lib/evidence-storage";
 import { sha256Hex } from "@/lib/proof-code";
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "The evidence hash does not match the submitted evidence." }, { status: 400 });
     }
     const sql = getDb();
-    const commitmentRows = await sql.query("SELECT deadline, status, review_period_hours, review_period_secs, daily_checkins, duration_days, grace_days, settlement_tx_hash, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
+    const commitmentRows = await sql.query("SELECT network, deadline, status, review_period_hours, review_period_secs, daily_checkins, duration_days, grace_days, settlement_tx_hash, contract_id FROM commitments WHERE id = $1::uuid LIMIT 1", [id]);
     if (!commitmentRows.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const deadline = new Date(commitmentRows[0].deadline).getTime();
     const reviewCloses = deadline + Number(commitmentRows[0].review_period_secs ?? Number(commitmentRows[0].review_period_hours) * 3600) * 1000;
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!/^[0-9a-f]{64}$/.test(completionTxHash) || !commitmentRows[0].contract_id) {
       return NextResponse.json({ error: "A confirmed on-chain completion record is required." }, { status: 400 });
     }
-    const rpcServer = new rpc.Server(process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org");
+    const cfg = networkConfig(commitmentRows[0].network); const rpcServer = new rpc.Server(cfg.rpcUrl);
     const completionTransaction = await rpcServer.getTransaction(completionTxHash);
     if (completionTransaction.status !== "SUCCESS" || completionTransaction.txHash.toLowerCase() !== completionTxHash ||
       !hasContractEvent(completionTransaction, String(commitmentRows[0].contract_id), "escrow_completion_submitted", [user.wallet_address])) {
@@ -83,13 +84,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     const completionRound = await rpcServer.queryContract(String(commitmentRows[0].contract_id), "completion_round", {
       participant: new Address(user.wallet_address),
-    }, Networks.TESTNET);
+    }, cfg.passphrase);
     if (Number(completionRound.result) !== (appeal ? 2 : 1)) {
       return NextResponse.json({ error: "The on-chain completion round does not match this submission." }, { status: 409 });
     }
     const onChainHash = await rpcServer.queryContract(String(commitmentRows[0].contract_id), "evidence_hash", {
       participant: new Address(user.wallet_address),
-    }, Networks.TESTNET);
+    }, cfg.passphrase);
     const hashBytes = onChainHash.result as Uint8Array | number[] | null;
     const hashHex = hashBytes ? Array.from(hashBytes as Iterable<number>).map(byte => Number(byte).toString(16).padStart(2, "0")).join("") : "";
     if (hashHex !== computedEvidenceHash) {

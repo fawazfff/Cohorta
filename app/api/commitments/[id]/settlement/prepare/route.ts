@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Address, Networks, rpc } from "@stellar/stellar-sdk";
+import {Address, rpc} from "@stellar/stellar-sdk";
 import { getDb } from "@/lib/db";
+import { networkConfig } from "@/lib/networks";
 import { getSessionUser } from "@/lib/session";
 import { withinRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
     const sql = getDb();
     const rows = await sql.query(
-      "SELECT id::text, creator_id::text, deadline, review_period_hours, review_period_secs, min_participants, contract_id, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1",
+      "SELECT id::text, creator_id::text, network, deadline, review_period_hours, review_period_secs, min_participants, contract_id, settlement_tx_hash FROM commitments WHERE id = $1::uuid LIMIT 1",
       [id],
     );
     const commitment = rows[0];
@@ -41,15 +41,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       "SELECT u.wallet_address, m.completion_status FROM commitment_members m JOIN users u ON u.id = m.user_id WHERE m.commitment_id = $1::uuid AND m.deposit_status = 'confirmed' ORDER BY m.joined_at ASC",
       [id],
     );
-    const server = new rpc.Server(RPC_URL);
+    const cfg = networkConfig(commitment.network); const server = new rpc.Server(cfg.rpcUrl);
     const winners: string[] = [];
     const unresolvedRefunds: string[] = [];
     for (const member of members) {
       const participant = new Address(String(member.wallet_address));
-      const completion = await server.queryContract(String(commitment.contract_id), "completion_round", { participant }, Networks.TESTNET);
+      const completion = await server.queryContract(String(commitment.contract_id), "completion_round", { participant }, cfg.passphrase);
       const round = Number(completion.result);
       if (round === 0) continue;
-      const summary = await server.queryContract(String(commitment.contract_id), "vote_summary", { participant }, Networks.TESTNET);
+      const summary = await server.queryContract(String(commitment.contract_id), "vote_summary", { participant }, cfg.passphrase);
       const voteCounts = summary.result as unknown[];
       if (!Array.isArray(voteCounts) || voteCounts.length !== 2) {
         return NextResponse.json({ error: "Could not read a member's vote summary from the escrow." }, { status: 503 });

@@ -2,7 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+import { parseNetwork, type CohortNetwork } from "@/lib/networks";
+
 type WalletContextValue = {
+  network: CohortNetwork;
+  setNetwork: (network: CohortNetwork) => void;
   address: string | null;
   connecting: boolean;
   authenticated: boolean;
@@ -14,17 +18,22 @@ type WalletContextValue = {
 const WalletContext = createContext<WalletContextValue | null>(null);
 let kitReady = false;
 
-async function getKit() {
+let kitNetwork: CohortNetwork = "testnet";
+async function getKit(network: CohortNetwork = kitNetwork) {
   const [{ StellarWalletsKit }, { defaultModules }] = await Promise.all([
     import("@creit.tech/stellar-wallets-kit/sdk"),
     import("@creit.tech/stellar-wallets-kit/modules/utils"),
   ]);
   const { Networks } = await import("@stellar/stellar-sdk");
+  const passphrase = (network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET);
   if (!kitReady) {
-    StellarWalletsKit.init({ modules: defaultModules(), network: Networks.TESTNET });
+    StellarWalletsKit.init({ modules: defaultModules(), network: passphrase });
     kitReady = true;
+  } else if (kitNetwork !== network) {
+    StellarWalletsKit.setNetwork(passphrase);
   }
-  return { kit: StellarWalletsKit, networkPassphrase: Networks.TESTNET };
+  kitNetwork = network;
+  return { kit: StellarWalletsKit, networkPassphrase: passphrase };
 }
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
@@ -32,6 +41,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [connecting, setConnecting] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [network, setNetworkState] = useState<CohortNetwork>("testnet");
+  const setNetwork = useCallback((next: CohortNetwork) => {
+    setNetworkState(next);
+    try { window.localStorage.setItem("cohorta-network", next); } catch {}
+    void getKit(next).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    try {
+      const saved = parseNetwork(window.localStorage.getItem("cohorta-network"));
+      setNetworkState(saved);
+    } catch {}
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -50,13 +71,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setConnecting(true);
     setError(null);
     try {
-      const { kit, networkPassphrase } = await getKit();
+      const { kit, networkPassphrase } = await getKit(network);
       const selected = await kit.authModal();
       const walletAddress = selected.address;
       const challengeResponse = await fetch("/api/auth/challenge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: walletAddress }),
+        body: JSON.stringify({ address: walletAddress, network }),
       });
       const challenge = await challengeResponse.json();
       if (!challengeResponse.ok) throw new Error(challenge.error || "Could not start wallet verification.");
@@ -86,7 +107,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setConnecting(false);
     }
-  }, []);
+  }, [network]);
 
   const disconnect = useCallback(async () => {
     try {
@@ -102,15 +123,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ address, connecting, authenticated, error, connect, disconnect }),
-    [address, connecting, authenticated, error, connect, disconnect],
+    () => ({ address, connecting, authenticated, error, connect, disconnect, network, setNetwork }),
+    [address, connecting, authenticated, error, connect, disconnect, network, setNetwork],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
 
-export async function getWalletSigner(address: string) {
-  const { kit, networkPassphrase } = await getKit();
+export async function getWalletSigner(address: string, network: CohortNetwork = "testnet") {
+  const { kit, networkPassphrase } = await getKit(network);
   return {
     address,
     signTransaction: async (xdr: string, options?: { address?: string; networkPassphrase?: string; submit?: boolean; submitUrl?: string }) => {

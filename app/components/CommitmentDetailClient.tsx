@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet, getWalletSigner } from "./WalletProvider";
 import InviteManager from "./InviteManager";
+import { explorerContractUrl, explorerTxUrl, networkConfig, parseNetwork } from "@/lib/networks";
 
 type Detail = {
   id: string; title: string; description: string; deadline: string; deposit_amount: string;
@@ -11,7 +12,7 @@ type Detail = {
   review_period_hours: number; review_period_secs?: number; template?: string; duration_days?: number; grace_days?: number;
   daily_checkins?: boolean; is_demo?: boolean; status: string; invite_code: string | null; member_count: number; funded_count: number;
   joined: boolean; creator_id: string; contract_id: string | null; contract_deploy_tx_hash: string | null;
-  settlement_tx_hash: string | null; token_contract: string;
+  settlement_tx_hash: string | null; token_contract: string; network?: string;
 };
 type Member = {
   id: string; user_id: string; wallet_address: string | null; display_name: string; role: string; deposit_status: string;
@@ -54,6 +55,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [evidenceNote, setEvidenceNote] = useState("");
   const detailUrl = "/api/commitments/" + id + (inviteCode ? "?code=" + encodeURIComponent(inviteCode) : "");
+  const groupNetwork = parseNetwork(item?.network); const cfg = networkConfig(groupNetwork); const usdcLabel = groupNetwork === "mainnet" ? "USDC" : "test USDC";
   const pendingStorageKey = "cohorta:pending:" + id + ":" + (address ?? "wallet");
 
   function persistPending(kind: "contract" | "deposit" | "settlement" | "cancel" | "emergencyRefund", value: unknown) {
@@ -191,7 +193,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     if (!response.ok) throw new Error(data.error || "Could not register the escrow contract.");
     setPendingContract(null);
     clearPending("contract");
-    setMessage("Escrow deployed and verified on Stellar Testnet.");
+    setMessage(`Escrow deployed and verified on ${cfg.label}.`);
     await refresh();
   }
 
@@ -205,10 +207,10 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
 
   async function deployEscrow() {
     if (!address || !item) return;
-    setBusy("deploy"); setError(""); setMessage("Preparing the verified Cohorta escrow. Your wallet will ask you to approve Testnet transactions.");
+    setBusy("deploy"); setError(""); setMessage("Preparing the verified Cohorta escrow. Your wallet will ask you to approve transactions on the group network.");
     try {
       const { deployCommitmentEscrow } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
+      const signer = await getWalletSigner(address, groupNetwork);
       const deployed = await deployCommitmentEscrow({
         signer,
         tokenContract: item.token_contract,
@@ -216,7 +218,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         deadline: item.deadline,
         minParticipants: item.min_participants,
         maxParticipants: item.max_participants,
-        reviewPeriodSecs: item.review_period_secs ?? item.review_period_hours * 3600,
+        reviewPeriodSecs: item.review_period_secs ?? item.review_period_hours * 3600, network: groupNetwork,
       });
       setPendingContract(deployed);
       persistPending("contract", deployed);
@@ -236,7 +238,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
     if (!response.ok) throw new Error(data.error || "Deposit could not be confirmed.");
     setPendingDepositHash(null);
     clearPending("deposit");
-    setMessage("Deposit confirmed on Stellar Testnet.");
+    setMessage(`Deposit confirmed on ${cfg.label}.`);
     await refresh();
   }
 
@@ -251,16 +253,16 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       if (registeredCount < item.min_participants) throw new Error("The minimum group size has not been registered yet.");
       if (!registered) throw new Error("The organiser has not registered your wallet yet.");
       const { ensureUsdcTrustline, depositIntoEscrow } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
-      const trustline = await ensureUsdcTrustline(address, signer);
+      const signer = await getWalletSigner(address, groupNetwork);
+      const trustline = await ensureUsdcTrustline(address, signer, groupNetwork);
       if (trustline.created) {
-        setMessage("USDC trustline created. Get Testnet USDC from the Circle faucet, then return and deposit.");
+        setMessage("USDC trustline created. Get USDC for this network, then return and deposit.");
         return;
       }
       if (trustline.balance < Number(item.deposit_amount)) {
-        throw new Error("Your wallet has " + trustline.balance.toFixed(2) + " USDC. You need " + Number(item.deposit_amount).toFixed(2) + " USDC. Get Testnet USDC from the Circle faucet, then try again.");
+        throw new Error("Your wallet has " + trustline.balance.toFixed(2) + " USDC. You need " + Number(item.deposit_amount).toFixed(2) + " USDC. Get USDC for this network, then try again.");
       }
-      const txHash = await depositIntoEscrow(item.contract_id, signer);
+      const txHash = await depositIntoEscrow(item.contract_id, signer, groupNetwork);
       setPendingDepositHash(txHash);
       persistPending("deposit", txHash);
       await confirmDeposit(txHash);
@@ -303,8 +305,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       payload.evidenceHash = evidenceHash;
       if (!address || !item?.contract_id) throw new Error("The escrow must be deployed before you can register completion.");
       const { submitCompletion } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
-      const completionTxHash = await submitCompletion(item.contract_id, signer, isAppeal ? 2 : 1, evidenceHash);
+      const signer = await getWalletSigner(address, groupNetwork);
+      const completionTxHash = await submitCompletion(item.contract_id, signer, isAppeal ? 2 : 1, evidenceHash, groupNetwork);
       payload.completionTxHash = completionTxHash;
       const response = await fetch("/api/commitments/" + id + "/evidence", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -352,11 +354,11 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const entry = evidence.find(value => value.id === submissionId);
       if (!entry?.submitter_wallet_address) throw new Error("Could not identify the member being reviewed.");
       const { voteOnCompletion } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
+      const signer = await getWalletSigner(address, groupNetwork);
       const pendingVoteKey = "cohorta:vote:" + id + ":" + submissionId + ":" + address + ":" + decision;
       let txHash = window.localStorage.getItem(pendingVoteKey) || "";
       if (!txHash) {
-        txHash = await voteOnCompletion(item.contract_id, signer, entry.submitter_wallet_address, decision === "approve");
+        txHash = await voteOnCompletion(item.contract_id, signer, entry.submitter_wallet_address, decision === "approve", groupNetwork);
         window.localStorage.setItem(pendingVoteKey, txHash);
       }
       const response = await fetch("/api/commitments/" + id + "/review", {
@@ -381,8 +383,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       const walletAddresses = members.map(member => member.wallet_address).filter((value): value is string => Boolean(value));
       if (walletAddresses.length < 2) throw new Error("Invite at least one other member before registering the group.");
       const { registerMembersEscrow } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
-      const txHash = await registerMembersEscrow(item.contract_id, signer, walletAddresses);
+      const signer = await getWalletSigner(address, groupNetwork);
+      const txHash = await registerMembersEscrow(item.contract_id, signer, walletAddresses, groupNetwork);
       setRegistrationTxHash(txHash);
       const remaining = Math.max(0, item.min_participants - walletAddresses.length);
       setMessage(remaining === 0
@@ -432,8 +434,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
         }
       }
       const { settleEscrow } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
-      const txHash = await settleEscrow(item.contract_id, signer);
+      const signer = await getWalletSigner(address, groupNetwork);
+      const txHash = await settleEscrow(item.contract_id, signer, groupNetwork);
       setPendingSettlementHash(txHash);
       persistPending("settlement", txHash);
       await confirmSettlement(txHash);
@@ -451,8 +453,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       if (!window.confirm("The organiser has not settled this commitment. Trigger a full refund for every deposited member?")) return;
       const { emergencyRefundEscrow } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
-      const txHash = await emergencyRefundEscrow(item.contract_id, signer);
+      const signer = await getWalletSigner(address, groupNetwork);
+      const txHash = await emergencyRefundEscrow(item.contract_id, signer, groupNetwork);
       setPendingEmergencyRefundHash(txHash);
       persistPending("emergencyRefund", txHash);
       await confirmSettlement(txHash);
@@ -472,8 +474,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
       }
       if (!window.confirm("Cancel this commitment? Every deposited member will receive their full deposit back. This cannot be undone.")) return;
       const { cancelEscrow } = await import("@/lib/stellar-actions");
-      const signer = await getWalletSigner(address);
-      const txHash = await cancelEscrow(item.contract_id, signer);
+      const signer = await getWalletSigner(address, groupNetwork);
+      const txHash = await cancelEscrow(item.contract_id, signer, groupNetwork);
       setPendingCancelHash(txHash);
       persistPending("cancel", txHash);
       await confirmSettlement(txHash);
@@ -509,8 +511,8 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   if (!item) return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><b>cohorta</b></Link><Link href="/explore">Explore groups</Link></header><section className="form-page-intro"><h1>Commitment not found.</h1><p role="alert">{error || "This link may be private, expired or wrong. Ask the organiser for a fresh invite link."}</p></section></main>;
 
   return <main className="page-shell">
-    <header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> TESTNET</span><Link href="/dashboard">Workspace </Link></div></header>
-    <div className="detail-page">{typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("created")==="1"&&<p className="workspace-notice" role="status"><b>Commitment created.</b> Next: deploy the Testnet escrow below, then share the invite link so members can join and deposit.</p>}
+    <header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> {groupNetwork.toUpperCase()}</span><Link href="/dashboard">Workspace </Link></div></header>
+    <div className="detail-page">{typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("created")==="1"&&<p className="workspace-notice" role="status"><b>Commitment created.</b> Next: deploy the escrow below, then share the invite link so members can join and deposit.</p>}
       <Link className="back-link" href="/explore"> Back to explore</Link>
       <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>
       <section className="commitment-agreement">
@@ -533,18 +535,18 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           <div className="detail-info-row"><span>Minimum group size</span><b>{item.min_participants} people</b></div>
           <div className="detail-info-row"><span>Deadline</span><b>{new Date(item.deadline).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})} ({Intl.DateTimeFormat().resolvedOptions().timeZone})</b></div>
           <div className="detail-info-row"><span>Review period</span><b>{item.review_period_secs && item.review_period_secs < 3600 ? Math.round(item.review_period_secs / 60) + " minutes" : Math.round(Number(item.review_period_secs ?? item.review_period_hours * 3600) / 3600) + " hours"}</b></div>
-          <div className="detail-info-row"><span>Daily plan</span><b>{item.daily_checkins ? Number(item.duration_days ?? 7) + " days · " + Number(item.grace_days ?? 1) + " grace · " + dailySliceAmount.toFixed(2) + " test USDC stake, all-or-nothing" : "Final evidence only"}</b></div>
+          <div className="detail-info-row"><span>Daily plan</span><b>{item.daily_checkins ? Number(item.duration_days ?? 7) + " days · " + Number(item.grace_days ?? 1) + " grace · " + dailySliceAmount.toFixed(2) + " " + usdcLabel + " stake, all-or-nothing" : "Final evidence only"}</b></div>
           <div className="detail-info-row"><span>Visibility</span><b>{item.visibility === "public" ? "Public" : item.visibility === "link" ? "Link only" : "Invite only"}</b></div>
           <div className="detail-info-row"><span>Outcome example</span><b>If {Math.max(1, item.max_participants - 1)} of {item.max_participants} succeed, each gets {(Number(item.deposit_amount) + Number(item.deposit_amount) / Math.max(1, item.max_participants - 1)).toFixed(2)} USDC</b></div>
           <div className="detail-info-row"><span>Verification</span><b>{item.verification_method === "organizer" ? "Organiser approval" : "Evidence + peer review"}</b></div>
-          <div className="detail-info-row"><span>Network</span><b>Stellar Testnet</b></div>
-          {item.contract_id ? <div className="contract-status"><span className="micro-label">ESCROW CONTRACT VERIFIED</span><a href={"https://stellar.expert/explorer/testnet/contract/" + item.contract_id} target="_blank" rel="noreferrer">{item.contract_id.slice(0,8)}…{item.contract_id.slice(-6)} </a>{item.contract_deploy_tx_hash&&<small><a href={"https://stellar.expert/explorer/testnet/tx/"+item.contract_deploy_tx_hash} target="_blank" rel="noreferrer">Deployment transaction </a></small>}</div> : <div className="truth-strip"><strong>Escrow not deployed.</strong><span>Deposits remain disabled until the organiser deploys the verified Cohorta contract.</span></div>}
-          {item.settlement_tx_hash&&<div className="contract-status"><span className="micro-label">SETTLEMENT CONFIRMED</span><a href={"https://stellar.expert/explorer/testnet/tx/"+item.settlement_tx_hash} target="_blank" rel="noreferrer">View settlement transaction </a></div>}
+          <div className="detail-info-row"><span>Network</span><b>{cfg.label} <span className={"network-badge "+groupNetwork}>{groupNetwork.toUpperCase()}</span></b></div>{groupNetwork==="mainnet"&&<p className="mainnet-warning" role="alert"><strong>Real money group.</strong> Deposits are real USDC on Stellar Mainnet. The contract is unaudited.</p>}
+          {item.contract_id ? <div className="contract-status"><span className="micro-label">ESCROW CONTRACT VERIFIED</span><a href={explorerContractUrl(groupNetwork, item.contract_id)} target="_blank" rel="noreferrer">{item.contract_id.slice(0,8)}…{item.contract_id.slice(-6)} </a>{item.contract_deploy_tx_hash&&<small><a href={explorerTxUrl(groupNetwork, item.contract_deploy_tx_hash)} target="_blank" rel="noreferrer">Deployment transaction </a></small>}</div> : <div className="truth-strip"><strong>Escrow not deployed.</strong><span>Deposits remain disabled until the organiser deploys the verified Cohorta contract.</span></div>}
+          {item.settlement_tx_hash&&<div className="contract-status"><span className="micro-label">SETTLEMENT CONFIRMED</span><a href={explorerTxUrl(groupNetwork, item.settlement_tx_hash)} target="_blank" rel="noreferrer">View settlement transaction </a></div>}
         </section>
         <aside className="detail-side-card">
           <span className="micro-label">YOUR NEXT STEP</span>
-          {!myMember ? (item.status!=="open"||Date.now()>deadlineTime||item.member_count>=item.max_participants ? <><h3>Joining is closed.</h3><p>{item.member_count>=item.max_participants?"This group is full.":Date.now()>deadlineTime?"The deadline has passed, so new members cannot join.":"This group is no longer open to new members."} You can still read the agreement and results here.</p></> : <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining. Joining saves your place; you deposit {Number(item.deposit_amount).toFixed(2)} test USDC from your own wallet once escrow is ready.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ":"Connect wallet to join "}</button></>) :
-          <><h3>{settled?"This commitment is settled.":"You're in this group."}</h3><p>{item.status==="refunded"?"Your deposit was refunded.":item.status==="completed"&&myMember!.deposit_status==="forfeited"?"Your deposit was forfeited under the agreed rules.":item.status==="completed"&&myMember!.completion_status==="approved"?"Your deposit and reward share were settled.":myMember!.deposit_status==="confirmed"?"Your deposit is confirmed on Stellar Testnet.":myMember!.deposit_status==="pending"?"Your place is saved. Complete the deposit when escrow is ready.":"Your deposit status: "+myMember!.deposit_status+"."}</p>
+          {!myMember ? (item.status!=="open"||Date.now()>deadlineTime||item.member_count>=item.max_participants ? <><h3>Joining is closed.</h3><p>{item.member_count>=item.max_participants?"This group is full.":Date.now()>deadlineTime?"The deadline has passed, so new members cannot join.":"This group is no longer open to new members."} You can still read the agreement and results here.</p></> : <><h3>Join this commitment.</h3><p>Read the goal, deadline, deposit and verification method before joining. Joining saves your place; you deposit {Number(item.deposit_amount).toFixed(2)} {usdcLabel} from your own wallet once escrow is ready.</p><button className="primary-wide" disabled={busy==="join"||connecting} onClick={join}>{busy==="join"?"Joining…":connecting?"Connecting wallet…":authenticated?"Join group ":"Connect wallet to join "}</button></>) :
+          <><h3>{settled?"This commitment is settled.":"You're in this group."}</h3><p>{item.status==="refunded"?"Your deposit was refunded.":item.status==="completed"&&myMember!.deposit_status==="forfeited"?"Your deposit was forfeited under the agreed rules.":item.status==="completed"&&myMember!.completion_status==="approved"?"Your deposit and reward share were settled.":myMember!.deposit_status==="confirmed"?"Your deposit is confirmed on {cfg.label}.":myMember!.deposit_status==="pending"?"Your place is saved. Complete the deposit when escrow is ready.":"Your deposit status: "+myMember!.deposit_status+"."}</p>
           {myMember!.deposit_status==="pending"&&item.contract_id&&registered&&registeredCount>=item.min_participants&&!settled&&<button className="primary-wide" disabled={busy==="deposit"} onClick={deposit}>{busy==="deposit"?"Preparing deposit…":pendingDepositHash?"Confirm pending deposit ":"Deposit "+Number(item.deposit_amount).toFixed(2)+" USDC "}</button>}
           {myMember!.deposit_status==="pending"&&!item.contract_id&&!settled&&<p className="muted-note">Waiting for the organiser to deploy escrow.</p>}
           {myMember!.deposit_status==="pending"&&item.contract_id&&registeredCount<item.min_participants&&!settled&&<p className="muted-note">Deposits open when at least {item.min_participants} people are registered. Current group: {registeredCount}.</p>}
@@ -559,26 +561,26 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
           {item.visibility === "link" && isCreator && <button className="secondary-wide" onClick={copyInvite}>Copy invite link </button>}
           <button className="secondary-wide" onClick={downloadReminder}>Add deadline reminder (.ics)</button>
           </>}
-          {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy Testnet escrow "}</button>}
+          {isCreator&&!item.contract_id&&!settled&&<button className="primary-wide deploy-button" disabled={busy==="deploy"} onClick={deployEscrow}>{busy==="deploy"?"Deploying escrow…":"Deploy escrow "}</button>}
           {pendingContract&&!item.contract_id&&<button className="secondary-wide" disabled={busy==="verify-contract"} onClick={retryContractRegistration}>{busy==="verify-contract"?"Verifying…":"Verify existing deployment"}</button>}
-          {isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM </a></div>}
+          {groupNetwork==="testnet"&&isCreator&&!item.contract_id&&!settled&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Fund organiser wallet with testnet XLM </a></div>}
           {isCreator&&item.contract_id&&!settled&&members.length>1&&<><button className="secondary-wide" disabled={busy==="register"} onClick={registerGroupWallets}>{busy==="register"?"Registering group wallets…":"Register joined wallets ("+registeredCount+"/"+members.length+") "}</button><p className="settlement-hint">Register again whenever a new person joins. Existing registrations are skipped.</p></>}
           {myMember?.deposit_status==="confirmed"&&item.contract_id&&!settled&&!pendingCancelHash&&!pendingEmergencyRefundHash&&settlementOpen&&<button className="primary-wide settle-button" disabled={busy==="settle"} onClick={settle}>{busy==="settle"?"Distributing…":pendingSettlementHash?"Confirm distribution ":"Distribute pool "}</button>}
           {isCreator&&item.contract_id&&!settled&&(pendingCancelHash!==null||Date.now()<deadlineTime)&&<button className="secondary-wide" disabled={busy==="cancel"} onClick={cancelCommitment}>{busy==="cancel"?"Cancelling…":pendingCancelHash?"Confirm pending cancellation ":"Cancel commitment and refund deposits"}</button>}
           {myMember?.deposit_status==="confirmed"&&item.contract_id&&!settled&&(pendingEmergencyRefundHash!==null||Date.now()>=reviewEndsAt+7*24*60*60*1000)&&<button className="secondary-wide" disabled={busy==="emergency-refund"} onClick={emergencyRefundCommitment}>{busy==="emergency-refund"?"Requesting refund…":pendingEmergencyRefundHash?"Confirm pending emergency refund ":"Refund everyone if organiser is inactive"}</button>}
-          {registrationTxHash&&<div className="contract-status"><a href={"https://stellar.expert/explorer/testnet/tx/"+registrationTxHash} target="_blank" rel="noreferrer">Wallet registration receipt </a></div>}
-          {item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM </a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC </a></div>}
+          {registrationTxHash&&<div className="contract-status"><a href={explorerTxUrl(groupNetwork, registrationTxHash)} target="_blank" rel="noreferrer">Wallet registration receipt </a></div>}
+          {groupNetwork==="testnet"&&item.contract_id&&myMember?.deposit_status==="pending"&&<div className="faucet-links"><a href={"https://friendbot.stellar.org/?addr="+encodeURIComponent(address||"")} target="_blank" rel="noreferrer">Get testnet XLM </a><a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">Get testnet USDC </a></div>}
           {error&&<p className="wallet-gate-error">{error}</p>}{message&&<p className="workspace-notice">{message}</p>}
-          <div className="safety-note"><span>⌑</span><p>Every participant connects their own wallet. Never share a secret key. All transactions are on Stellar Testnet and have no real-world value.</p></div>
+          <div className="safety-note"><span>⌑</span><p>Every participant connects their own wallet. Never share a secret key. All transactions are on {cfg.label}.{groupNetwork==="testnet"?" Test tokens have no real-world value.":" Deposits are real USDC."}</p></div>
         </aside>
       </div>
       {isCreator && item.visibility === "invite_only" && !settled && <InviteManager commitmentId={id} />}
-      <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={"https://stellar.expert/explorer/testnet/tx/"+member.deposit_tx_hash} target="_blank" rel="noreferrer">Receipt </a>}{member.deposit_status==="pending"&&member.role!=="organizer"&&!settled&&(currentUser?.id===member.user_id||isCreator)&&<button type="button" disabled={busy==="remove-"+member.id} onClick={()=>removeMember(member)}>{busy==="remove-"+member.id?"Removing…":currentUser?.id===member.user_id?"Leave group":"Remove"}</button>}</div>)}</section>
+      <section className="members-section"><span className="micro-label">THE GROUP</span><h2>People who joined</h2>{members.length===0?<p>No members yet.</p>:members.map(member=><div className="member-row" key={member.id}><span className="profile-avatar">{member.display_name.slice(0,1).toUpperCase()}</span><b>{member.display_name}</b><small>{member.role}</small><span>{item.status==="refunded"&&member.deposit_status==="refunded"?"Refunded":item.status==="completed"&&member.deposit_status==="forfeited"?"Forfeited":item.status==="completed"&&member.completion_status==="approved"?"Reward paid":member.deposit_status==="confirmed"?"Deposit confirmed":member.deposit_status==="pending"?"Awaiting deposit":member.deposit_status}</span>{member.deposit_tx_hash&&<a href={explorerTxUrl(groupNetwork, member.deposit_tx_hash)} target="_blank" rel="noreferrer">Receipt </a>}{member.deposit_status==="pending"&&member.role!=="organizer"&&!settled&&(currentUser?.id===member.user_id||isCreator)&&<button type="button" disabled={busy==="remove-"+member.id} onClick={()=>removeMember(member)}>{busy==="remove-"+member.id?"Removing…":currentUser?.id===member.user_id?"Leave group":"Remove"}</button>}</div>)}</section>
       {payouts.length>0&&<section className="payout-summary"><span className="micro-label">YOUR SETTLEMENT</span><h2>{myPayoutTotal.toFixed(2)} USDC received</h2>{payouts.map((payout,index)=><div className="detail-info-row" key={index}><span>{payout.payout_type==="refund"?"Deposit refunded":payout.payout_type==="deposit_return"?"Deposit returned":"Reward share"}</span><b>{Number(payout.amount).toFixed(2)} USDC</b></div>)}</section>}
       {checkins.length===0&&checkinSummary.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2><p className="muted-note">{checkinSummary.length} check-in{checkinSummary.length===1?"":"s"} so far. Evidence links are visible to deposited members.</p>{checkinSummary.slice(0,12).map((c,i)=><article className="evidence-card" key={i}><div className="evidence-card-head"><div><b>{c.display_name}</b><small>{c.checkin_date}{c.verification_status==="github_verified"?" · GitHub-verified":" · peer review"}</small></div></div></article>)}</section>}
       {checkins.length>0&&<section className="evidence-section"><span className="micro-label">DAILY PROOF</span><h2>Check-ins</h2>{checkins.map(checkin=><article className="evidence-card" key={checkin.id}><div className="evidence-card-head"><div><b>{checkin.display_name}</b><small>{checkin.checkin_date} · code {checkin.proof_code}</small></div></div><p>{checkin.note}</p><a href={checkin.evidence_url} target="_blank" rel="noreferrer">Open daily proof </a></article>)}</section>}
-      {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2><p className="review-policy">All {eligibleReviewers} eligible peers can vote until review closes. The majority of votes cast decides; zero votes refunds only that member. Votes are recorded on Stellar Testnet and cannot be changed.</p>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence </a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span><span>{entry.approvals + entry.rejections} / {eligibleReviewers} eligible votes cast</span></div>{reviewOpen&&canReview&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
-      <p className="preview-disclaimer">Testnet only. Contract deployment, deposits and settlement are real Testnet transactions. Do not use mainnet funds.</p>
+      {evidence.length>0&&<section className="evidence-section"><span className="micro-label">GROUP REVIEW</span><h2>Submitted evidence</h2><p className="review-policy">All {eligibleReviewers} eligible peers can vote until review closes. The majority of votes cast decides; zero votes refunds only that member. Votes are recorded on {cfg.label} and cannot be changed.</p>{evidence.map(entry=><article className="evidence-card" key={entry.id}><div className="evidence-card-head"><div><b>{entry.display_name}</b><small>{new Date(entry.submitted_at).toLocaleString()}</small></div><span className={"commit-status "+entry.review_status}>{entry.review_status}</span></div><p>{entry.note||"No note added."}</p><a href={entry.evidence_url} target="_blank" rel="noreferrer">Open evidence </a><div className="evidence-votes"><span>{entry.approvals} approve</span><span>{entry.rejections} reject</span><span>{entry.approvals + entry.rejections} / {eligibleReviewers} eligible votes cast</span></div>{reviewOpen&&canReview&&currentUser?.id!==entry.submitter_id&&entry.review_status==="pending"&&!entry.reviewed_by_me&&<div className="review-actions"><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"approve")}>Approve</button><button disabled={busy==="review-"+entry.id} onClick={()=>review(entry.id,"reject")}>Reject</button></div>}</article>)}</section>}
+      <p className="preview-disclaimer">{groupNetwork==="mainnet"?"Mainnet group: contract deployment, deposits and settlement move real USDC and cost real XLM fees.":"Testnet group: contract deployment, deposits and settlement are Testnet transactions with no real-world value."}</p>
     </div>
   </main>;
 }
