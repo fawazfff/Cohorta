@@ -14,7 +14,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
     }
     const { id } = await context.params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Evidence not found." }, { status: 404 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "Evidence not found." }, { status: 404 });
     const rows = await getDb().query(
       "SELECT e.object_key FROM evidence_submissions e JOIN commitments c ON c.id = e.commitment_id WHERE e.id = $1::uuid AND EXISTS (SELECT 1 FROM commitment_members m WHERE m.commitment_id = c.id AND m.user_id = $2::uuid AND m.deposit_status IN ('confirmed', 'refunded', 'forfeited')) LIMIT 1",
       [id, user.id],

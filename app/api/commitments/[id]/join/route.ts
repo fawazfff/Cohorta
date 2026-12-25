@@ -14,7 +14,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     const { id } = await context.params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const inviteCode = typeof body.inviteCode === "string" ? body.inviteCode.trim().toLowerCase() : "";
     const sql = getDb();
@@ -27,10 +27,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!commitment) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
 
     const existing = await sql.query(
-      "SELECT id::text FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid LIMIT 1",
+      "SELECT id::text, deposit_status FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid LIMIT 1",
       [id, user.id],
     );
-    if (existing.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: "pending" });
+    if (existing.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: existing[0].deposit_status });
 
     if (commitment.visibility === "invite_only" && !/^[a-f0-9]{24}$|^[a-f0-9]{32}$/i.test(inviteCode)) {
       return NextResponse.json({ error: "This private commitment needs your personal invitation link." }, { status: 403 });
@@ -109,10 +109,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!locked.length) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     if (!joined.length) {
       const existingAfterLock = await sql.query(
-        "SELECT id::text FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid LIMIT 1",
+        "SELECT id::text, deposit_status FROM commitment_members WHERE commitment_id = $1::uuid AND user_id = $2::uuid LIMIT 1",
         [id, user.id],
       );
-      if (existingAfterLock.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: "pending" });
+      if (existingAfterLock.length) return NextResponse.json({ ok: true, alreadyJoined: true, depositStatus: existingAfterLock[0].deposit_status });
       if (commitment.visibility === "invite_only") {
         return NextResponse.json({ error: "This invitation is invalid, expired, already used, belongs to another wallet, or the group is full." }, { status: 403 });
       }

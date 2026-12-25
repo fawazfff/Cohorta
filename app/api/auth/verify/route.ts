@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     const challengeId = String(body.challengeId ?? "");
     const address = String(body.address ?? "").trim();
     const signedXdr = String(body.signedXdr ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(challengeId) || !isStellarPublicKey(address)) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(challengeId) || !isStellarPublicKey(address)) {
       return NextResponse.json({ error: "Invalid wallet verification request." }, { status: 400 });
     }
 

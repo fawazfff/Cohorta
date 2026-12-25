@@ -21,7 +21,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const txHash = String(body.txHash ?? "").toLowerCase();
     const decision = body.decision === "approve" ? "approve" : body.decision === "reject" ? "reject" : "";
     const note = String(body.note ?? "").trim();
-    if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(submissionId) || !decision) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(submissionId) || !decision) {
       return NextResponse.json({ error: "Invalid review request." }, { status: 400 });
     }
     if (note.length > 500) return NextResponse.json({ error: "Your review note must be 500 characters or fewer." }, { status: 400 });

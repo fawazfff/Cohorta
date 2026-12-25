@@ -6,8 +6,9 @@ import { getShareCard, shareCardSummary } from "@/lib/share-card";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const card = await getShareCard(id);
-  if (!card) return { title: "Cohorta commitment", description: "Group accountability escrow on Stellar Testnet." };
-  const description = `${shareCardSummary(card)}. ${card.description}`.slice(0, 200);
+  if (!card) return { title: "Cohorta commitment", description: "Group accountability escrow on Stellar Testnet.", robots: { index: false, follow: false } };
+  const full = `${shareCardSummary(card)}. ${card.description}`;
+  const description = full.length <= 200 ? full : full.slice(0, 197).replace(/\s+\S*$/, "") + "…";
   return {
     title: `${card.title} | Cohorta`,
     description,

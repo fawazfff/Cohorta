@@ -10,7 +10,8 @@
 // otherwise Resend when RESEND_API_KEY and RESEND_FROM_EMAIL are set.
 
 export function isValidEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim()) && value.trim().length <= 254;
+  const v = value.trim();
+  return /^[^\s@.][^\s@]*@[^\s@.]+(\.[^\s@.]+)+$/.test(v) && !v.includes("..") && v.length <= 254;
 }
 
 // Accepts "Cohorta <name@example.com>" or a bare "name@example.com".

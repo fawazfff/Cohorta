@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 export const metadata: Metadata = {
-  alternates: { canonical: "/how-it-works" }, title: "How it works | Cohorta", description: "Deposit test USDC, check in daily, peer review decides, Soroban escrow settles." };
+  alternates: { canonical: "/how-it-works" }, title: "How it works | Cohorta", description: "Deposit test USDC, check in daily, peer review decides, Soroban escrow settles.",
+  openGraph: { title: "How it works | Cohorta", description: "Deposit test USDC, check in daily, peer review decides, Soroban escrow settles.", url: "/how-it-works", type: "website", siteName: "Cohorta", images: [{ url: "/cohorta-hero.jpg", width: 1600, height: 1067, alt: "Cohorta group commitments on Stellar Testnet" }] },
+  twitter: { card: "summary_large_image", title: "How it works | Cohorta", description: "Deposit test USDC, check in daily, peer review decides, Soroban escrow settles.", images: ["/cohorta-hero.jpg"] },
+};
 import Link from "next/link";
 import Image from "next/image";
 

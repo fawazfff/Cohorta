@@ -10,15 +10,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   try {
     const user = await getSessionUser(request);
     if (!user) return NextResponse.json({ error: "Connect your wallet first." }, { status: 401 });
-    if (!(await withinRateLimit(request, user.id, "create_invite", 20, 3600))) {
-      return NextResponse.json({ error: "Too many invitations created. Please wait and try again." }, { status: 429 });
+    if (!(await withinRateLimit(request, user.id, "list_invite", 60, 3600))) {
+      return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
     }
     const { id } = await context.params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const owner = await getDb().query("SELECT id FROM commitments WHERE id = $1::uuid AND creator_id = $2::uuid AND visibility = 'invite_only' LIMIT 1", [id, user.id]);
     if (!owner.length) return NextResponse.json({ error: "Only the organiser can manage private invitations." }, { status: 403 });
     const invites = await getDb().query(
-      "SELECT id::text, invite_code, invited_wallet_address, max_uses, used_count, expires_at, created_at FROM commitment_invites WHERE commitment_id = $1::uuid ORDER BY created_at DESC",
+      "SELECT id::text, invite_code, invited_wallet_address, max_uses, used_count, expires_at, created_at FROM commitment_invites WHERE commitment_id = $1::uuid ORDER BY created_at DESC LIMIT 100",
       [id],
     );
     return NextResponse.json({ invites });
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "Too many invitations created. Please wait and try again." }, { status: 429 });
     }
     const { id } = await context.params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "Commitment not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const walletAddress = typeof body.walletAddress === "string" ? body.walletAddress.trim() : "";
     if (walletAddress && !isStellarPublicKey(walletAddress)) {

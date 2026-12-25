@@ -31,9 +31,11 @@ export async function POST(request: NextRequest) {
     if (!(await withinRateLimit(request, user.id, "create_commitment", 5, 3600))) {
       return NextResponse.json({ error: "Too many requests. Please wait and try again." }, { status: 429 });
     }
-    const body = await request.json();
-    const title = String(body.title ?? "").trim();
-    const description = String(body.description ?? "").trim();
+    const parsed = await request.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object") return NextResponse.json({ error: "Send the commitment details as JSON." }, { status: 400 });
+    const body = parsed;
+    const title = String(body.title ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    const description = String(body.description ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").trim();
     const deadline = new Date(String(body.deadline ?? ""));
     const amount = Number(body.depositAmount);
     const maxParticipants = Number(body.maxParticipants);
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest) {
     const visibility = ["public", "link", "invite_only"].includes(body.visibility) ? body.visibility : "invite_only";
     const verificationMethod = "peer_vote";
     const template = ["custom", "build_in_public", "study_logbook", "fitness", "demo"].includes(body.template) ? body.template : "custom";
-    const isDemo = body.isDemo === true || template === "demo";
+    const isDemo = template === "demo";
     const durationDays = Number(body.durationDays ?? (isDemo ? 1 : 7));
     const graceDays = Number(body.graceDays ?? 1);
     const dailyCheckins = body.dailyCheckins !== false;

@@ -6,6 +6,8 @@ test("email validation", () => {
   assert.equal(isValidEmail("fawaz@example.com"), true);
   assert.equal(isValidEmail("not-an-email"), false);
   assert.equal(isValidEmail("a@b"), false);
+  assert.equal(isValidEmail("a@b..com"), false);
+  assert.equal(isValidEmail("a@.b.com"), false);
 });
 test("resend payload + mocked send", async () => {
   const payload = buildEmailPayload("Cohorta <n@example.com>", "a@example.com", "Vote needed", "Body");

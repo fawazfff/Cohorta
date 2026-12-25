@@ -17,13 +17,13 @@ Group accountability escrow on Stellar Testnet. A small group agrees on a goal, 
 
 ![Animated demo flow using real live screenshots: create, invite, deposit test USDC, check in with proof, peer vote and contract settlement](docs/images/demo-flow.svg)
 
-*Real live-app screenshots, captioned step by step. Or run it yourself with the [10-minute judge demo](https://cohorta-brown.vercel.app/demo).*
+*Real live-app screenshots, captioned step by step. Or run it yourself with the [judge demo (about 20 minutes end to end)](https://cohorta-brown.vercel.app/demo).*
 
-## Try it in 2 minutes
+## Try it
 
 1. Open the [live app](https://cohorta-brown.vercel.app) and read [how it works](https://cohorta-brown.vercel.app/how-it-works).
-2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template, or launch the [one-click 10-minute judge demo](https://cohorta-brown.vercel.app/demo) with faucet links and a step checklist.
-3. Connect a Stellar Testnet wallet, invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
+2. [Explore open groups](https://cohorta-brown.vercel.app/explore) and open the seeded [Demo: 30-day build in public cohort](https://cohorta-brown.vercel.app/commitments/94a0669a-c5eb-461f-8aab-f4cdd953c3b2): 3 members, 3 confirmed 1 test USDC deposits in Soroban escrow, daily GitHub-verified check-ins, deadline 24 Jan 2027 23:59 UTC. Or [start a commitment](https://cohorta-brown.vercel.app/start) from a template, or launch the [judge demo](https://cohorta-brown.vercel.app/demo) (about 20 minutes end to end, two wallets) with faucet links and a step checklist. Exploring takes 2 minutes; the full create-to-settle cycle is the demo.
+3. Connect a Stellar Testnet wallet (Varial/Freighter recommended), fund it free via [Friendbot](https://lab.stellar.org/account/fund), get test USDC from the [Circle faucet](https://faucet.circle.com), invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
 
 No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no funds, no audit yet. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
 
@@ -55,11 +55,11 @@ flowchart LR
   F --> G[Contract settles<br/>refunds + forfeit split]
 ```
 
-Architecture: Next.js app and API routes, Neon Postgres for commitments/check-ins/notifications, Stellar Wallets Kit for signing, one Soroban escrow contract per commitment holding test USDC. Evidence files stay private; their SHA-256 hash is bound into the on-chain completion record. Settlement winners are derived by the contract from votes, never supplied by a caller.
+Architecture: Next.js app and API routes, Neon Postgres for commitments/check-ins/notifications, S3-compatible private evidence storage, Brevo for verified email notifications, Stellar Wallets Kit for signing, one Soroban escrow contract per commitment holding test USDC. Evidence files stay private; their SHA-256 hash is bound into the on-chain completion record. Settlement winners are derived by the contract from votes, never supplied by a caller.
 
 ## Deployment status
 
-Live on Stellar Testnet with test USDC: peer voting, daily check-ins, judge demo mode, GitHub proof verification and in-app notifications are merged to `main` and deployed at https://cohorta-brown.vercel.app. Health check: https://cohorta-brown.vercel.app/api/health. Smoke test results: [docs/SMOKE-TEST-RESULTS.md](docs/SMOKE-TEST-RESULTS.md).
+Live on Stellar Testnet with test USDC: peer voting, daily check-ins, judge demo mode, GitHub proof verification, in-app notifications, Brevo email notifications with ownership verification (sender verified, test email delivered 25 Dec 2026; free single-sender From is rewritten to an @brevosend.com address) and per-group share cards are merged to `main` and deployed at https://cohorta-brown.vercel.app. Health check: https://cohorta-brown.vercel.app/api/health. Smoke test results: [docs/SMOKE-TEST-RESULTS.md](docs/SMOKE-TEST-RESULTS.md).
 
 ### On-chain proof (Stellar Testnet, verify it yourself)
 
@@ -82,13 +82,13 @@ Built for Stellar Hacks: Full Orbit (submissions 14–29 Dec 2026). Testnet only
 - Commitment rooms that show the shared goal, daily plan, completion requirements, deadline, deposit, voting rules, outcome example and payout rules before members deposit.
 - Daily check-ins with a per-member proof code, grace days and required-check-in count before final evidence.
 - Objective GitHub verification for build-in-public check-ins: a commit/PR proof URL must exist on GitHub and be under 36 hours old; other proof links stay peer-reviewed.
-- In-app notifications (check-in due, evidence submitted/vote needed, settlement ready) in the dashboard, plus an email opt-in form in the workspace (`/api/profile/email`) with ownership verification: a one-time link is emailed to the address and only verified addresses receive notification email. Email is fail-soft: with no provider configured it is a documented no-op and in-app notifications still work. Free route with no domain: Brevo single-sender verification. Verify your sender address in Brevo (Settings > Senders, click the link sent to that inbox), create an API key, then set `BREVO_API_KEY` and `EMAIL_FROM=Cohorta <your-verified-sender@example.com>` in Vercel and redeploy. Brevo is used when set; Resend (`RESEND_API_KEY` + `RESEND_FROM_EMAIL`) is the fallback, and its `onboarding@resend.dev` sender only delivers to the account owner.
+- In-app notifications (check-in due, evidence submitted/vote needed, settlement ready) in the dashboard, plus an email opt-in form in the workspace (`/api/profile/email`) with ownership verification: a one-time link is emailed to the address and only verified addresses receive notification email. Email is fail-soft: with no provider configured it is a documented no-op and in-app notifications still work. Live deployment: Brevo is configured in Vercel (Production + Preview) and a test email was delivered 25 Dec 2026. Free route with no domain: Brevo single-sender verification. Verify your sender address in Brevo (Settings > Senders, click the link sent to that inbox), create an API key, then set `BREVO_API_KEY` and `EMAIL_FROM=Cohorta <your-verified-sender@example.com>` in Vercel and redeploy. Brevo is used when set; Resend (`RESEND_API_KEY` + `RESEND_FROM_EMAIL`) is the fallback, and its `onboarding@resend.dev` sender only delivers to the account owner.
 - Dynamic share cards: public commitment links get a per-group Open Graph image (title, members, deposits, deadline, status) at `/commitments/<id>/opengraph-image`. Private/link groups always get a generic card, never their goal or stakes.
 - Seeded demo cohort check-ins: `node scripts/demo-checkin.mjs` signs in the demo wallets and posts today's proof-code check-in. Secrets come from `COHORTA_DEMO_SECRETS_FILE` (mode 600, never committed) or `COHORTA_DEMO_SECRETS`; schedule it daily with cron or a scheduled task. Idempotent per member per day.
 - Scripted Testnet smoke test: `node scripts/testnet-smoke.mjs` (see `docs/SMOKE-TEST-RESULTS.md`).
 - Private-by-default visibility: invite-only, link-only (not listed, code never returned publicly), or explicitly public.
 - Per-commitment Soroban escrow deployment from the organiser's wallet, with the verified WASM published at `public/wasm/cohorta_escrow.wasm`.
-- Wallet-signed Testnet USDC deposits, private evidence uploads or HTTPS links, SHA-256 evidence hashes bound into the on-chain completion record, one-time peer votes and one appeal after every eligible peer has voted to reject.
+- Wallet-signed Testnet USDC deposits, private evidence uploads or HTTPS links, SHA-256 evidence hashes bound into the on-chain completion record, one-time peer votes and one appeal after review closes with approvals not outnumbering rejections.
 - Contract-derived winner selection and equal sharing of forfeited deposits. Any deposited member can trigger settlement after the review window; the organiser cannot choose the winners.
 - Database confirmation checks for deployed contract code, commitment configuration, deposit state and the final on-chain settlement result.
 - Testnet network configuration and Testnet USDC contract reference.
@@ -114,8 +114,8 @@ Built for Stellar Hacks: Full Orbit (submissions 14–29 Dec 2026). Testnet only
 1. Use Node.js 22 or newer.
 2. Install dependencies with `npm ci`.
 3. Copy .env.example to .env.local.
-4. Set DATABASE_URL to the Neon pooled connection string.
-5. Run the demo with one command: `npm run dev`, then open http://localhost:3000.
+4. Set DATABASE_URL to the Neon pooled connection string (DATABASE_URL_UNPOOLED is the direct connection, for schema migrations only), plus COHORTA_PROOF_SECRET. Evidence file uploads also need the AWS_* storage vars in .env.example; without them uploads fail soft and HTTPS evidence links still work.
+5. Run db/schema.sql once against your Neon database (idempotent), then run the demo with one command: `npm run dev`, then open http://localhost:3000.
 6. Optional checks: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`.
 7. Optional email: set `BREVO_API_KEY` + `EMAIL_FROM` (see `.env.example`). Without it, email is a fail-soft no-op and in-app notifications still work.
 
@@ -125,7 +125,7 @@ Never commit .env.local, database credentials or wallet secret keys.
 
 The Neon production branch has the Cohorta schema provisioned. The schema source is in db/schema.sql. The application uses DATABASE_URL; use a direct connection only for schema migrations.
 
-Before deploying new code to an existing database, run db/schema.sql once. It is idempotent (v2 daily-check-in/template/visibility columns, v3 notifications + verification columns). App code is fail-soft if v3 tables are missing, but notifications will not persist until migrated. Then check /api/health to confirm the app can query Postgres.
+Before deploying new code to an existing database, run db/schema.sql once. It is idempotent (v2 daily-check-in/template/visibility columns, v3 notifications, email-ownership verification columns/index, rate-limit table and contract unique indexes). Production Neon is already migrated, including the email-verification columns (25 Dec 2026). App code is fail-soft if v3 tables are missing, but notifications will not persist until migrated. Then check /api/health to confirm the app can query Postgres.
 
 ## Checks
 
@@ -148,7 +148,7 @@ rustup target add wasm32v1-none
 stellar contract build --package cohorta-escrow --out-dir target/wasm
 ```
 
-GitHub Actions runs the web checks and Soroban tests, then builds the WASM artifact.
+GitHub Actions runs the web checks and Soroban tests, then builds the WASM artifact. Unit tests: 23/23 passing at the 25 Dec 2026 check. API routes are rate-limited (per wallet, per recipient for verification email, per IP for wallet auth).
 
 ## Testnet configuration
 
@@ -170,12 +170,12 @@ XLM is used for Testnet account funding and network fees. USDC is the commitment
 - Every other deposited member can vote until review closes. Approvals must outnumber rejections among votes cast; voting does not close early at a bare quorum.
 - A rejected submission can be appealed once during the review window. Round-1 evidence and votes are archived in the event log before the appeal replaces them.
 - Pending (not yet deposited) members can leave, and the organiser can remove them, so places cannot be squatted. Deposited members cannot be removed.
-- GitHub proofs are author-bound per group and proof links cannot be reused by another member or on another day.
-- Pending transaction hashes are recorded server-side per wallet, so a deposit/settlement confirm can be recovered in another browser.
+- GitHub proofs are author-bound per group (the first verified check-in binds that GitHub author for the member) and a proof link cannot be reused by another member or on another day in the same group.
+- Pending transaction hashes are recorded server-side per wallet (as commitment events, visible only to that wallet in the activity feed), so a deposit/settlement confirm can be recovered in another browser.
 - A submitted completion with zero votes is unresolved and refunds only that member; other approved members still settle normally.
 - Members who do not submit completion are unsuccessful. Approved members receive their own deposits back and split unsuccessful members' deposits equally.
 - If the group is below its minimum size or has no approved members, all deposits are refunded.
-- Any party can trigger settlement after the review period. The contract determines the winners and payouts from its vote records; no caller can supply a winner list.
+- Any deposited member can trigger settlement through the app after the review period (the contract itself derives the winners, so the caller cannot influence payouts). The contract determines the winners and payouts from its vote records; no caller can supply a winner list.
 
 Integer remainder from USDC's indivisible smallest units goes to the first approved member. The contract enforces voting and payout rules, while people still make the underlying judgment about whether work was completed.
 

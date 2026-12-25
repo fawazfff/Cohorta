@@ -25,8 +25,8 @@ export async function notifyUsers(
       );
     }
   } catch (error) {
-    console.warn("notifications table unavailable, skipping", error);
-    return;
+    // In-app insert failed (e.g. unmigrated table); email must still go out.
+    console.warn("notifications table unavailable, email only", error);
   }
   await sendEmailNotifications(sql, unique, input).catch(error =>
     console.warn("email notification failed", error),
@@ -41,28 +41,21 @@ async function sendEmailNotifications(
   if (!isEmailConfigured()) return; // documented no-op until Brevo/Resend is configured
   let rows: Record<string, unknown>[] = [];
   try {
-    // Only verified addresses get email. If the verification columns are
-    // not migrated yet, fall back to the previous behaviour.
-    try {
-      rows = await sql.query(
-        "SELECT email FROM users WHERE id = ANY($1::uuid[]) AND email IS NOT NULL AND email_verified_at IS NOT NULL",
-        [userIds],
-      );
-    } catch (error) {
-      if ((error as { code?: string })?.code !== "42703") throw error;
-      rows = await sql.query(
-        "SELECT email FROM users WHERE id = ANY($1::uuid[]) AND email IS NOT NULL",
-        [userIds],
-      );
-    }
+    // Only verified addresses get email. Fail closed if the verification
+    // columns are not migrated yet: never mail an unverified address.
+    rows = await sql.query(
+      "SELECT email FROM users WHERE id = ANY($1::uuid[]) AND email IS NOT NULL AND email_verified_at IS NOT NULL",
+      [userIds],
+    );
   } catch {
     return; // users.email not migrated yet
   }
-  for (const row of rows) {
-    const email = String(row.email || "");
-    if (!isValidEmail(email)) continue;
-    await sendEmail(email, input.title, input.body);
-  }
+  // Parallel: sequential sends (8s timeout each) could hold the request
+  // open for minutes and invite retry duplicates.
+  await Promise.allSettled(
+    rows.map(row => String(row.email || "")).filter(isValidEmail)
+      .map(email => sendEmail(email, input.title, input.body)),
+  );
 }
 
 export async function notifyCommitmentMembers(

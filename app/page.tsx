@@ -12,7 +12,7 @@ export default function Home() {
         <p>Make a clear commitment with your people, agree on the stakes, and keep each other accountable. Deploy a Testnet escrow for your group and settle the result on Stellar.</p>
         <div className="hero-action-row">
           <Link className="primary-button" href="/start">Start a commitment <span></span></Link>
-          <Link className="ghost-button" href="/how-it-works">See how it works</Link><Link className="ghost-button" href="/demo">Try the 10-minute judge demo</Link>
+          <Link className="ghost-button" href="/how-it-works">See how it works</Link><Link className="ghost-button" href="/demo">Try the judge demo (about 20 minutes)</Link>
         </div>
         <div className="trust-row"><span>Built on</span><strong>STELLAR</strong><b>×</b><strong>SOROBAN</strong></div>
         
@@ -23,7 +23,7 @@ export default function Home() {
           <div className="gift-topline"><span>Cohorta</span><span className="gift-stamp">TESTNET</span></div>
           <div className="gift-amount"><small>USDC</small>06</div>
           <p>Show up. Earn together.</p><div className="gift-divider"/>
-          <div className="gift-place"><span>01</span><div><b>Morning miles club</b><small>3 people · 2 USDC each</small></div></div>
+          <div className="gift-place"><span>01</span><div><b>Morning miles club</b><small>3 people · 2 test USDC each</small></div></div>
         </article>
         
         
@@ -38,7 +38,7 @@ export default function Home() {
         <Link className="simple-step-link" href="/dashboard"><article><span>3</span><h3>Follow through</h3><p>Check in daily, submit evidence, review outcomes and settle the pool on Stellar Testnet.</p><em>Open your workspace </em></article></Link>
       </div>
       <section className="flynet-proof cohort-proof">
-        <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The Soroban contract enforces the agreed settlement and pays successful members when anyone triggers settlement after review.</p></div>
+        <div><span className="eyebrow">BUILT FOR ACCOUNTABILITY</span><h2>Clear rules. Shared stakes.</h2><p>Everyone sees the goal, deposit, deadline and verification method before funds are committed. The Soroban contract enforces the agreed settlement and pays successful members when a deposited member triggers settlement after review.</p></div>
         <div className="proof-list">
           <Link href="/start">One commitment, one shared agreement <b></b></Link>
           <Link href="/how-it-works">Daily proof, evidence hash and peer review <b></b></Link>
@@ -46,7 +46,7 @@ export default function Home() {
           <Link href="/how-it-works">Deposits returned to successful members <b></b></Link>
         </div>
       </section>
-      <div className="truth-strip"><strong>Testnet only:</strong><span>Deposits open after the minimum group size joins and the organiser registers wallets on the verified Soroban escrow. Do not send real funds.</span></div>
+      <div className="truth-strip"><strong>Testnet only:</strong><span>Deposits open after the minimum group size joins and the organiser registers wallets on the Soroban escrow. Do not send real funds.</span></div>
       <div className="home-cta"><div><span className="eyebrow">START WITH YOUR PEOPLE</span><h2>Make the promise count.</h2></div><Link className="primary-button" href="/explore">Explore groups <span></span></Link></div>
     </div></section>
     <footer className="footer shell">
