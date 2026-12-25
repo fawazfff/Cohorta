@@ -2,13 +2,54 @@
 
 **Commit together. Show up. Earn together.**
 
-Cohorta helps small trusted groups make a shared commitment with daily proof, clear goals, deadlines, deposit rules and peer verification. The app is being built for Stellar Testnet using USDC test tokens and Soroban escrow. Start with a template such as build-in-public, study/SIWES logbook, fitness, or a 10-minute judge demo.
+Group accountability escrow on Stellar Testnet. A small group agrees on a goal, everyone deposits the same test USDC into a Soroban escrow, members check in daily with proof, peers vote on completion, and the contract returns deposits to people who showed up and splits forfeits among them. The organiser cannot pick the winners.
+
+[![Live app](https://img.shields.io/badge/live-cohorta--brown.vercel.app-black)](https://cohorta-brown.vercel.app)
+[![CI](https://github.com/fawazfff/Cohorta/actions/workflows/ci.yml/badge.svg)](https://github.com/fawazfff/Cohorta/actions/workflows/ci.yml)
+![Stellar Testnet](https://img.shields.io/badge/Stellar-Testnet-orange)
+![Soroban](https://img.shields.io/badge/Soroban-escrow-yellow)
+
+![Cohorta home page on the live Testnet app: Commit together. Follow through.](docs/images/home.svg)
+
+*Live app home page, captured 25 Dec 2026. Testnet only, test tokens have no real value.*
+
+## Try it in 2 minutes
+
+1. Open the [live app](https://cohorta-brown.vercel.app) and read [how it works](https://cohorta-brown.vercel.app/how-it-works).
+2. [Explore open groups](https://cohorta-brown.vercel.app/explore), or [start a commitment](https://cohorta-brown.vercel.app/start) from a template: build in public, study/SIWES logbook, fitness, or the 10-minute judge demo.
+3. Connect a Stellar Testnet wallet, invite your group, deploy the escrow, deposit test USDC, check in daily, submit evidence, vote, settle.
+
+No mainnet funds. Mainnet is intentionally out of scope for the hackathon: no funds, no audit yet. See [docs/MAINNET-READINESS.md](docs/MAINNET-READINESS.md).
+
+## Screenshots
+
+| How it works | Explore open groups |
+| --- | --- |
+| ![How Cohorta works page: agree first, show up, settle fairly](docs/images/how-it-works.svg) | ![Explore page listing public commitments, currently showing the empty state](docs/images/explore.svg) |
+| Five steps from agreement to settlement, rules visible before deposit. | Only groups the organiser made public are listed. Empty state shown honestly. |
+
+| Start a commitment | Mobile home |
+| --- | --- |
+| ![Start page asking to connect a Stellar wallet with a signed Testnet challenge](docs/images/start.svg) | ![Cohorta home page on a phone-sized viewport](docs/images/home-mobile.svg) |
+| Wallet ownership is verified with a signed challenge. No funds move. | Same flow, phone first. |
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Create agreement<br/>goal, deadline, deposit] --> B[Invite group<br/>each member own wallet]
+  B --> C[Deploy Soroban escrow<br/>register wallets]
+  C --> D[Deposit test USDC<br/>equal stakes]
+  D --> E[Daily check-ins<br/>proof code + evidence]
+  E --> F[Peer vote<br/>one appeal]
+  F --> G[Contract settles<br/>refunds + forfeit split]
+```
+
+Architecture: Next.js app and API routes, Neon Postgres for commitments/check-ins/notifications, Stellar Wallets Kit for signing, one Soroban escrow contract per commitment holding test USDC. Evidence files stay private; their SHA-256 hash is bound into the on-chain completion record. Settlement winners are derived by the contract from votes, never supplied by a caller.
 
 ## Deployment status
 
-The app is live on Stellar Testnet with test USDC: peer voting, daily check-ins, judge demo mode, GitHub proof verification and in-app notifications are merged to `main` and deployed. Mainnet is intentionally out of scope for the hackathon (no funds, no audit yet — see `docs/MAINNET-READINESS.md`).
-
-Current app URL: https://cohorta-brown.vercel.app
+Live on Stellar Testnet with test USDC: peer voting, daily check-ins, judge demo mode, GitHub proof verification and in-app notifications are merged to `main` and deployed at https://cohorta-brown.vercel.app. Health check: https://cohorta-brown.vercel.app/api/health. Smoke test results: [docs/SMOKE-TEST-RESULTS.md](docs/SMOKE-TEST-RESULTS.md).
 
 ## Current implementation
 
