@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet, getWalletSigner } from "./WalletProvider";
+import WalletButton from "./WalletButton";
 import InviteManager from "./InviteManager";
 import { explorerContractUrl, explorerTxUrl, networkConfig, parseNetwork } from "@/lib/networks";
 
@@ -511,7 +512,7 @@ export default function CommitmentDetailClient({ id, inviteCode }: { id: string;
   if (!item) return <main className="page-shell"><header className="page-header"><Link className="app-brand" href="/"><b>cohorta</b></Link><Link href="/explore">Explore groups</Link></header><section className="form-page-intro"><h1>Commitment not found.</h1><p role="alert">{error || "This link may be private, expired or wrong. Ask the organiser for a fresh invite link."}</p></section></main>;
 
   return <main className="page-shell">
-    <header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> {groupNetwork.toUpperCase()}</span><Link href="/dashboard">Workspace </Link></div></header>
+    <header className="page-header"><Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link><div><span className="testnet-tag"><i/> {groupNetwork.toUpperCase()}</span><Link href="/dashboard">Workspace </Link><WalletButton/></div></header>
     <div className="detail-page">{typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("created")==="1"&&<p className="workspace-notice" role="status"><b>Commitment created.</b> Next: deploy the escrow below, then share the invite link so members can join and deposit.</p>}
       <Link className="back-link" href="/explore"> Back to explore</Link>
       <div className="detail-heading"><div><span className="detail-id">GROUP COMMITMENT · {item.status.toUpperCase()}</span><h1>{item.title}</h1><p>{item.description}</p></div><span className={"commit-status " + item.status}>{item.status}</span></div>

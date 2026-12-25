@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useWallet } from "../components/WalletProvider";
 import NetworkSelector from "../components/NetworkSelector";
+import WalletButton from "../components/WalletButton";
 import { explorerTxUrl, parseNetwork } from "@/lib/networks";
 
 type Commitment = {
@@ -132,7 +133,7 @@ export default function DashboardClient() {
     </aside>
 
     <section className="app-main">
-      <header className="app-topbar"><div className="breadcrumbs"><Link href="/">Cohorta</Link><b>/</b><strong>{tab==="mine"?"My commitments":tab==="activity"?"Activity":"Overview"}</strong></div><div className="topbar-actions"><span className="testnet-tag"><i/> {network.toUpperCase()}</span><button className="wallet-button" onClick={()=>setShowCreate(true)}>New commitment</button></div></header>
+      <header className="app-topbar"><div className="breadcrumbs"><Link href="/">Cohorta</Link><b>/</b><strong>{tab==="mine"?"My commitments":tab==="activity"?"Activity":"Overview"}</strong></div><div className="topbar-actions"><span className="testnet-tag"><i/> {network.toUpperCase()}</span><WalletButton/><button className="wallet-button" onClick={()=>setShowCreate(true)}>New commitment</button></div></header>
       <div className="workspace-content">
         <div className="welcome-row"><div><span className="eyebrow"><span className="eyebrow-line"/> YOUR COMMITMENT SPACE</span><h1>{tab==="overview"?"Good things happen when you show up.":tab==="mine"?"Your commitments.":"Your activity."}</h1><p>{tab==="overview"?"Keep your word, keep each other going.":tab==="mine"?"The promises you've made with your people.":"A record of what happens across your groups."}</p></div><button className="button button-blue create-button" onClick={()=>setShowCreate(true)}>New commitment</button></div>
 

@@ -9,6 +9,7 @@ type WalletContextValue = {
   setNetwork: (network: CohortNetwork) => void;
   address: string | null;
   connecting: boolean;
+  disconnecting: boolean;
   authenticated: boolean;
   error: string | null;
   connect: () => Promise<void>;
@@ -39,6 +40,7 @@ async function getKit(network: CohortNetwork = kitNetwork) {
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [network, setNetworkState] = useState<CohortNetwork>("testnet");
@@ -55,6 +57,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // An explicit disconnect must stick: never silently restore the session
+    // (even if the server logout failed) until the user clicks Connect again.
+    try { if (window.localStorage.getItem("cohorta-wallet-disconnected") === "1") return; } catch {}
     let active = true;
     fetch("/api/auth/session", { credentials: "same-origin" })
       .then((response) => response.json())
@@ -100,6 +105,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const verification = await verifyResponse.json();
       if (!verifyResponse.ok) throw new Error(verification.error || "Wallet ownership could not be verified.");
 
+      try { window.localStorage.removeItem("cohorta-wallet-disconnected"); } catch {}
       setAddress(walletAddress);
       setAuthenticated(true);
     } catch (cause) {
@@ -110,21 +116,35 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [network]);
 
   const disconnect = useCallback(async () => {
+    setDisconnecting(true);
+    // Persist the choice first so a reload cannot auto-reconnect, even if
+    // the server logout or wallet extension is unavailable.
+    try { window.localStorage.setItem("cohorta-wallet-disconnected", "1"); } catch {}
     try {
       await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+      // Local disconnect below still applies; the flag blocks auto-restore.
+    }
+    try {
       const { kit } = await getKit();
       await kit.disconnect();
     } catch {
-      // Clear the local session state even if the wallet extension is unavailable.
+      // Wallet extension unavailable; clear its saved selection manually.
     }
+    try {
+      for (const key of Object.keys(window.localStorage)) {
+        if (/stellar-wallets-kit|@creit|swk/i.test(key)) window.localStorage.removeItem(key);
+      }
+    } catch {}
     setAddress(null);
     setAuthenticated(false);
     setError(null);
+    setDisconnecting(false);
   }, []);
 
   const value = useMemo(
-    () => ({ address, connecting, authenticated, error, connect, disconnect, network, setNetwork }),
-    [address, connecting, authenticated, error, connect, disconnect, network, setNetwork],
+    () => ({ address, connecting, disconnecting, authenticated, error, connect, disconnect, network, setNetwork }),
+    [address, connecting, disconnecting, authenticated, error, connect, disconnect, network, setNetwork],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }

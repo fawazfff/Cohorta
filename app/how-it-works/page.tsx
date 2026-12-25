@@ -6,13 +6,14 @@ export const metadata: Metadata = {
 };
 import Link from "next/link";
 import Image from "next/image";
+import WalletButton from "../components/WalletButton";
 
 export default function HowItWorks() {
   return (
     <main className="page-shell">
       <header className="page-header">
         <Link className="app-brand" href="/"><Image src="/cohorta-mark.svg" alt="" width={32} height={32} className="brand-logo"/><b>cohorta</b></Link>
-        <Link href="/dashboard">Workspace </Link>
+        <div><Link href="/dashboard">Workspace </Link><WalletButton/></div>
       </header>
       <section className="form-page-intro">
         <span className="eyebrow">HOW COHORTA WORKS</span>
