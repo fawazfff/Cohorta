@@ -56,3 +56,12 @@ test("seeded demo cohorts are identified as demo in code", () => {
   assert.equal(isSeededDemoId(CANONICAL_DEMO_ID), true);
   assert.equal(isSeededDemoId("00000000-0000-0000-0000-000000000000"), false);
 });
+
+import { friendlyWalletError, walletNetworkGuidance } from "../lib/networks.ts";
+
+test("wallet network mismatch gets switch guidance, cancel stays plain", () => {
+  assert.match(friendlyWalletError(new Error("Network passphrase mismatch"), "testnet"), /Switch your wallet to Stellar Testnet/);
+  assert.match(friendlyWalletError(new Error("wrong network"), "mainnet"), /Switch your wallet to Stellar Mainnet/);
+  assert.match(walletNetworkGuidance("testnet"), /Nothing was signed/);
+  assert.equal(friendlyWalletError(new Error("User rejected"), "testnet"), "Wallet request was cancelled. Nothing was signed.");
+});

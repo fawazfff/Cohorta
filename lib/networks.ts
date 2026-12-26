@@ -104,3 +104,24 @@ export function explorerTxUrl(network: CohortNetwork | string | null | undefined
 export function explorerContractUrl(network: CohortNetwork | string | null | undefined, contractId: string) {
   return `${networkConfig(network).explorerBase}/contract/${contractId}`;
 }
+
+/** Guidance when the wallet extension itself is set to the other network.
+ *  Stellar wallets (Freighter etc.) keep their own network setting; signing
+ *  a Testnet challenge while the wallet is on Public (or vice versa) fails
+ *  with a cryptic passphrase error unless we explain the switch. */
+export function walletNetworkGuidance(network: CohortNetwork): string {
+  const cfg = NETWORKS[network];
+  const other = network === "testnet" ? "Mainnet (Public)" : "Testnet";
+  return `Your wallet is probably set to ${other}. Switch your wallet to ${cfg.label} (in Freighter: open the extension, network menu at the top), or change the Cohorta network above, then try again. Nothing was signed.`;
+}
+
+export function friendlyWalletError(cause: unknown, network: CohortNetwork): string {
+  const raw = cause instanceof Error ? cause.message : String(cause ?? "");
+  if (/passphrase|network.*(mismatch|match|different|wrong)|wrong network|not.*same network/i.test(raw)) {
+    return walletNetworkGuidance(network);
+  }
+  if (/reject|denied|cancel|closed|declin/i.test(raw)) {
+    return "Wallet request was cancelled. Nothing was signed.";
+  }
+  return raw || "Wallet connection was cancelled or failed. Nothing was signed.";
+}
