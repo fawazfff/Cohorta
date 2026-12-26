@@ -15,6 +15,7 @@ export default function NetworkSelector({ compact = false }: { compact?: boolean
           <b>Mainnet</b><small>Real USDC, real money</small>
         </button>
       </div>
+      {!compact && <small>Your wallet must be set to the same network. If signing fails, switch the network inside your wallet extension to match.</small>}
       {network === "mainnet" && !compact && (
         <p className="mainnet-warning" role="alert">
           <strong>Mainnet is real money.</strong> Deposits are real USDC, fees are real XLM, and the escrow contract has not been externally audited. {mainnetEnabled() ? "Only deposit what you can afford to lose." : MAINNET_GATE_MESSAGE}

@@ -8,11 +8,12 @@ import { useWallet } from "./WalletProvider";
  * Disconnected: shows Connect wallet; nothing reconnects until clicked.
  */
 export default function WalletButton({ className = "" }: { className?: string }) {
-  const { address, authenticated, connecting, disconnecting, connect, disconnect } = useWallet();
+  const { address, authenticated, connecting, disconnecting, connect, disconnect, network, error } = useWallet();
 
   if (authenticated && address) {
     return (
       <span className={`wallet-control ${className}`}>
+        <span className={`network-badge ${network}`}>{network.toUpperCase()}</span>
         <span className="wallet-address" title={address}>
           {address.slice(0, 5)}…{address.slice(-4)}
         </span>
@@ -29,13 +30,17 @@ export default function WalletButton({ className = "" }: { className?: string })
   }
 
   return (
-    <button
-      type="button"
-      className={`wallet-connect-button ${className}`}
-      disabled={connecting}
-      onClick={() => void connect()}
-    >
-      {connecting ? "Connecting…" : "Connect wallet"}
-    </button>
+    <span className={`wallet-control ${className}`}>
+      <span className={`network-badge ${network}`}>{network.toUpperCase()}</span>
+      <button
+        type="button"
+        className="wallet-connect-button"
+        disabled={connecting}
+        onClick={() => void connect()}
+      >
+        {connecting ? "Connecting…" : "Connect wallet"}
+      </button>
+      {error && <span role="alert" style={{ fontSize: 11, fontWeight: 650, color: "#b3261e", maxWidth: 280 }}>{error}</span>}
+    </span>
   );
 }

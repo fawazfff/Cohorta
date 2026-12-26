@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { parseNetwork, type CohortNetwork } from "@/lib/networks";
+import { friendlyWalletError, parseNetwork, type CohortNetwork } from "@/lib/networks";
 
 type WalletContextValue = {
   network: CohortNetwork;
@@ -109,7 +109,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setAddress(walletAddress);
       setAuthenticated(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Wallet connection was cancelled or failed.");
+      setError(friendlyWalletError(cause, network));
     } finally {
       setConnecting(false);
     }
@@ -155,12 +155,12 @@ export async function getWalletSigner(address: string, network: CohortNetwork = 
   return {
     address,
     signTransaction: async (xdr: string, options?: { address?: string; networkPassphrase?: string; submit?: boolean; submitUrl?: string }) => {
-      const result = await kit.signTransaction(xdr, { ...options, address, networkPassphrase });
+      const result = await kit.signTransaction(xdr, { ...options, address, networkPassphrase }).catch((cause: unknown) => { throw new Error(friendlyWalletError(cause, network)); });
       if (!result.signedTxXdr) throw new Error("The wallet did not return a signed transaction.");
       return { signedTxXdr: result.signedTxXdr, signerAddress: result.signerAddress };
     },
     signAuthEntry: async (authEntry: string, options?: { address?: string; networkPassphrase?: string }) => {
-      const result = await kit.signAuthEntry(authEntry, { ...options, address, networkPassphrase });
+      const result = await kit.signAuthEntry(authEntry, { ...options, address, networkPassphrase }).catch((cause: unknown) => { throw new Error(friendlyWalletError(cause, network)); });
       if (!result.signedAuthEntry) throw new Error("The wallet did not return a signed authorization.");
       return { signedAuthEntry: result.signedAuthEntry, signerAddress: result.signerAddress };
     },
